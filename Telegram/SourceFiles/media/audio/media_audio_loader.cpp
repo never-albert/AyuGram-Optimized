@@ -54,7 +54,7 @@ bool AudioPlayerLoader::holdsSavedDecodedSamples() const {
 
 int AudioPlayerLoader::bytesPerBuffer() {
 	if (!_bytesPerBuffer) {
-		_bytesPerBuffer = samplesFrequency() * sampleSize();
+		_bytesPerBuffer = std::max(samplesFrequency() / 4, 1) * sampleSize();
 	}
 	return _bytesPerBuffer;
 }

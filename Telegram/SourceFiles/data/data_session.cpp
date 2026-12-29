@@ -609,7 +609,9 @@ void Session::clear() {
 	_webpages.clear();
 	_locations.clear();
 	_polls.clear();
+	_todoLists.clear();
 	_games.clear();
+	_botApps.clear();
 	_documents.clear();
 	_photos.clear();
 }

@@ -455,6 +455,9 @@ void MessageShotBox::setupContent() {
 		AyuFeatures::MessageShot::resetCustomSelected();
 		AyuFeatures::MessageShot::resetDefaultSelected();
 		AyuFeatures::MessageShot::resetShotConfig();
+		AyuFeatures::MessageShot::setChosenBackground(std::nullopt);
+		AyuFeatures::MessageShot::setPersistedBackground(std::nullopt);
+		AyuFeatures::MessageShot::setPersistedPalette(nullptr);
 
 		AyuSettings::getInstance().setSimpleQuotesAndReplies(
 			savedSimpleQuotesAndReplies);

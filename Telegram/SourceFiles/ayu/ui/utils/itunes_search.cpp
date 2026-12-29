@@ -26,6 +26,7 @@ namespace Ayu::Ui::Itunes {
 namespace {
 
 constexpr auto kCacheSize = 50;
+constexpr auto kMaxCoverCacheBytes = 4 * 1024 * 1024;
 
 struct ItunesTrack {
 	QString trackName;
@@ -35,7 +36,7 @@ struct ItunesTrack {
 };
 
 struct CacheEntry {
-	QPixmap pix;
+	QImage img;
 };
 
 struct TracksEntry {
@@ -50,7 +51,7 @@ std::mutex &CacheMutex() {
 }
 
 QCache<QString, CacheEntry> &Cache() {
-	static auto c = QCache<QString, CacheEntry>(kCacheSize);
+	static auto c = QCache<QString, CacheEntry>(kMaxCoverCacheBytes);
 	return c;
 }
 
@@ -679,8 +680,10 @@ ReplyPtr ExecWithTimeout(
 	});
 }
 
-QByteArray GetBytesWithTimeout(const QUrl &url, int timeoutMs) {
-	auto nam = QNetworkAccessManager();
+QByteArray GetBytesWithTimeout(
+		QNetworkAccessManager &nam,
+		const QUrl &url,
+		int timeoutMs) {
 	auto req = QNetworkRequest(url);
 	req.setAttribute(
 		QNetworkRequest::RedirectPolicyAttribute,
@@ -760,6 +763,7 @@ QString UpgradeArtworkSize(QString url, int sizeHint) {
 }
 
 QList<ItunesTrack> FetchTracks(
+		QNetworkAccessManager &nam,
 		const QString &performer,
 		const QString &title,
 		const QString &key,
@@ -771,6 +775,7 @@ QList<ItunesTrack> FetchTracks(
 		}
 	}
 	const auto json = GetBytesWithTimeout(
+		nam,
 		BuildItunesUrl(performer, title),
 		timeoutMs);
 	if (json.isEmpty()) {
@@ -787,7 +792,7 @@ QList<ItunesTrack> FetchTracks(
 
 } // namespace
 
-QPixmap FetchCover(
+QImage FetchCoverImage(
 		const QString &performer,
 		const QString &title,
 		int sizeHintPx,
@@ -802,11 +807,15 @@ QPixmap FetchCover(
 	{
 		const auto lock = std::lock_guard(CacheMutex());
 		if (const auto entry = Cache().object(key)) {
-			return entry->pix;
+			if (entry->img.width() >= sizeHintPx
+				|| entry->img.height() >= sizeHintPx) {
+				return entry->img;
+			}
 		}
 	}
 
-	const auto tracks = FetchTracks(perf, titl, key, timeoutMs);
+	auto nam = QNetworkAccessManager();
+	const auto tracks = FetchTracks(nam, perf, titl, key, timeoutMs);
 	if (tracks.isEmpty()) {
 		return {};
 	}
@@ -819,20 +828,37 @@ QPixmap FetchCover(
 		return {};
 	}
 
-	const auto imgBytes = GetBytesWithTimeout(QUrl(artwork), timeoutMs);
+	const auto imgBytes = GetBytesWithTimeout(nam, QUrl(artwork), timeoutMs);
 	if (imgBytes.isEmpty()) {
 		return {};
 	}
 
-	const auto img = QImage::fromData(imgBytes);
+	auto img = QImage::fromData(imgBytes);
 	if (img.isNull()) {
 		return {};
 	}
-	const auto pix = QPixmap::fromImage(img);
+	if (sizeHintPx > 0
+		&& (img.width() > sizeHintPx || img.height() > sizeHintPx)) {
+		img = img.scaled(
+			sizeHintPx,
+			sizeHintPx,
+			Qt::KeepAspectRatio,
+			Qt::SmoothTransformation);
+	}
 
+	const auto cost = std::max(int(img.sizeInBytes()), 1);
 	const auto lock = std::lock_guard(CacheMutex());
-	Cache().insert(key, new CacheEntry{ pix });
-	return pix;
+	Cache().insert(key, new CacheEntry{ img }, cost);
+	return img;
+}
+
+QPixmap FetchCover(
+		const QString &performer,
+		const QString &title,
+		int sizeHintPx,
+		int timeoutMs) {
+	const auto img = FetchCoverImage(performer, title, sizeHintPx, timeoutMs);
+	return img.isNull() ? QPixmap() : QPixmap::fromImage(img);
 }
 
 } // namespace Ayu::Ui::Itunes

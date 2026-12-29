@@ -373,9 +373,7 @@ void DocumentMedia::collectLocalData(not_null<DocumentMedia*> local) {
 }
 
 void DocumentMedia::setBytes(const QByteArray &bytes) {
-	if (!bytes.isEmpty()) {
-		_bytes = bytes;
-	}
+	_bytes = bytes;
 }
 
 QByteArray DocumentMedia::bytes() const {

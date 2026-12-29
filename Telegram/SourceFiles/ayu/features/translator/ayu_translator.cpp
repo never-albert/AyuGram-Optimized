@@ -215,7 +215,6 @@ mtpRequestId TranslateManager::performTranslation(Builder &req) {
 		resultTexts = std::move(resultTexts),
 		cacheKeys = std::move(cacheKeys),
 		uncachedIndices = std::move(uncachedIndices),
-		texts = std::move(texts),
 		fromLang,
 		toLang,
 		weakSession = base::make_weak(session)
@@ -236,7 +235,6 @@ mtpRequestId TranslateManager::performTranslation(Builder &req) {
 				insertToCache(
 					key,
 					CacheEntry{
-						.originalText = texts[index],
 						.translatedText = translated[i],
 						.fromLang = fromLang,
 						.toLang = toLang,
@@ -340,14 +338,15 @@ QString TranslateManager::GenerateMessageCacheKey(
 void TranslateManager::insertToCache(
 		const QString &key,
 		const CacheEntry &entry) {
-	const auto it = _cacheMap.find(key);
+	const auto it = _cacheMap.find(&key);
 	if (it != _cacheMap.end()) {
-		_cacheList.erase(it->second);
+		const auto listIt = it->second;
 		_cacheMap.erase(it);
+		_cacheList.erase(listIt);
 	}
 
 	_cacheList.emplace_front(key, entry);
-	_cacheMap[key] = _cacheList.begin();
+	_cacheMap[&_cacheList.begin()->first] = _cacheList.begin();
 
 	if (_cacheList.size() > kMaxCacheSize) {
 		removeLeastRecentlyUsed();
@@ -356,7 +355,7 @@ void TranslateManager::insertToCache(
 
 std::optional<TranslateManager::CacheEntry> TranslateManager::getFromCache(
 		const QString &key) {
-	const auto it = _cacheMap.find(key);
+	const auto it = _cacheMap.find(&key);
 	if (it == _cacheMap.end()) {
 		return std::nullopt;
 	}
@@ -370,7 +369,7 @@ void TranslateManager::removeLeastRecentlyUsed() {
 		return;
 	}
 
-	_cacheMap.erase(_cacheList.back().first);
+	_cacheMap.erase(&_cacheList.back().first);
 	_cacheList.pop_back();
 }
 

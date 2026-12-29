@@ -21,6 +21,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtCore/QCoreApplication>
 #include <QtCore/QThread>
 #include <QtCore/QFileInfo>
+#include <algorithm>
 
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -33,7 +34,13 @@ namespace Media {
 namespace Clip {
 namespace {
 
-constexpr auto kClipThreadsCount = 8;
+[[nodiscard]] int MaxClipThreadsCount() {
+	static const auto count = std::clamp(
+		QThread::idealThreadCount() / 2,
+		2,
+		4);
+	return count;
+}
 constexpr auto kAverageGifSize = 320 * 240;
 constexpr auto kWaitBeforeGifPause = crl::time(200);
 
@@ -224,7 +231,7 @@ Reader::Reader(const QByteArray &data, Callback &&callback)
 }
 
 void Reader::init(const Core::FileLocation &location, const QByteArray &data) {
-	if (Workers.size() < kClipThreadsCount) {
+	if (Workers.size() < MaxClipThreadsCount()) {
 		_threadIndex = Workers.size();
 		Workers.push_back(std::make_unique<Worker>());
 	} else {
@@ -825,6 +832,13 @@ bool Manager::handleProcessResult(ReaderPrivate *reader, ProcessResult result, c
 			if (reader->_frames[ishowing].when + kWaitBeforeGifPause < ms || (reader->_frames[iprevious].when && previous->displayed.loadAcquire() <= 0)) {
 				reader->_autoPausedGif = true;
 				it.key()->_autoPausedGif.storeRelease(1);
+				for (auto i = 0; i < 3; ++i) {
+					reader->_frames[i].cache = QImage();
+					if (i != ishowing) {
+						reader->_frames[i].original = QImage();
+						reader->_frames[i].prepared = QImage();
+					}
+				}
 				result = ProcessResult::Paused;
 			}
 		}

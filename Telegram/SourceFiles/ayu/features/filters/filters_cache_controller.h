@@ -20,12 +20,20 @@ struct Group;
 
 namespace FiltersCacheController {
 
+struct FilterIdHasher
+{
+	std::size_t operator()(const std::vector<char> &id) const {
+		const auto view = std::string_view(id.data(), id.size());
+		return std::hash<std::string_view>{}(view);
+	}
+};
+
 using HashablePattern = FiltersController::HashablePattern;
 using PatternHasher = FiltersController::PatternHasher;
 using ReversiblePattern = FiltersController::ReversiblePattern;
 using ExclusionsByDialogId = std::unordered_map<
 	ID,
-	std::unordered_set<HashablePattern, PatternHasher>>;
+	std::unordered_set<std::vector<char>, FilterIdHasher>>;
 
 void fireUpdate();
 [[nodiscard]] rpl::producer<> updates();

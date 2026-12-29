@@ -112,6 +112,9 @@ void StartCachedCorners() {
 
 void FinishCachedCorners() {
 	Corners.clear();
+	for (auto &masks : CachedMasks) {
+		masks = {};
+	}
 	PaletteChangedLifetime.destroy();
 }
 

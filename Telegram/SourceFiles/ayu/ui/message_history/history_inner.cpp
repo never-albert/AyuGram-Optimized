@@ -840,16 +840,18 @@ void InnerWidget::preloadMore(Direction direction) {
 	crl::async([=] {
 		auto messages = std::vector<AyuMessageBase>();
 		if (edited) {
-			const auto list = AyuDatabase::getEditedMessages(
+			auto list = AyuDatabase::getEditedMessages(
 				userId,
 				dialogId,
 				editedId,
 				minId,
 				maxId,
 				perPage);
-			messages.assign(list.begin(), list.end());
+			messages.assign(
+				std::make_move_iterator(list.begin()),
+				std::make_move_iterator(list.end()));
 		} else {
-			const auto list = AyuDatabase::getDeletedMessages(
+			auto list = AyuDatabase::getDeletedMessages(
 				userId,
 				dialogId,
 				topicId,
@@ -857,7 +859,9 @@ void InnerWidget::preloadMore(Direction direction) {
 				maxId,
 				perPage,
 				searchQuery);
-			messages.assign(list.begin(), list.end());
+			messages.assign(
+				std::make_move_iterator(list.begin()),
+				std::make_move_iterator(list.end()));
 		}
 
 		crl::on_main([=, messages = std::move(messages)] {

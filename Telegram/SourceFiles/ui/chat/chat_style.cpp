@@ -732,6 +732,17 @@ void ChatStyle::clearColorIndexCaches() {
 		cache = nullptr;
 	}
 	_collectibleCaches.clear();
+	for (auto &[id, data] : _backgroundEmojis) {
+		for (auto i = begin(data.collectibleCaches)
+			; i != end(data.collectibleCaches)
+			;) {
+			if (i->first.expired()) {
+				i = data.collectibleCaches.erase(i);
+			} else {
+				++i;
+			}
+		}
+	}
 }
 
 void ChatStyle::assignPalette(not_null<const style::palette*> palette) {

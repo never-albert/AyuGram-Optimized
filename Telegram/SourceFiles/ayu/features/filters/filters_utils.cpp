@@ -285,6 +285,22 @@ void ResolveFilterBackupPeers(const std::vector<QString> &peerHints) {
 	});
 }
 
+not_null<QNetworkAccessManager*> FilterUtils::ensureManager() {
+	if (!_manager) {
+		_manager = std::make_unique<QNetworkAccessManager>();
+	}
+	++_activeRequests;
+	return _manager.get();
+}
+
+void FilterUtils::releaseManagerIfIdle() {
+	if (_activeRequests > 0 && --_activeRequests == 0) {
+		if (const auto manager = _manager.release()) {
+			manager->deleteLater();
+		}
+	}
+}
+
 void FilterUtils::importFromLink(const QString &link) {
 	if (link.isEmpty()) {
 		Ui::Toast::Show(tr::ayu_FiltersToastFailFetch(tr::now));
@@ -292,7 +308,7 @@ void FilterUtils::importFromLink(const QString &link) {
 	}
 
 	const auto request = QNetworkRequest(QUrl(link));
-	const auto reply = _manager->get(request);
+	const auto reply = ensureManager()->get(request);
 	const auto failed = std::make_shared<bool>(false);
 
 	connect(
@@ -305,6 +321,7 @@ void FilterUtils::importFromLink(const QString &link) {
 				reply->deleteLater();
 				return;
 			}
+			*failed = true;
 
 			const auto responseData = reply->readAll();
 
@@ -315,11 +332,13 @@ void FilterUtils::importFromLink(const QString &link) {
 				Ui::Toast::Show(tr::ayu_FiltersToastFailImport(tr::now));
 
 				reply->deleteLater();
+				releaseManagerIfIdle();
 				return;
 			}
 
 			handleResponse(jsonString.toUtf8());
 			reply->deleteLater();
+			releaseManagerIfIdle();
 		});
 
 	connect(
@@ -334,6 +353,7 @@ void FilterUtils::importFromLink(const QString &link) {
 			*failed = true;
 			gotFailure(e);
 			reply->deleteLater();
+			releaseManagerIfIdle();
 		});
 }
 
@@ -355,7 +375,7 @@ void FilterUtils::publishFilters() {
 
 	const auto request = QNetworkRequest(QUrl(u"https://dpaste.com/api/v2/"_q));
 
-	const auto reply = _manager->post(request, multiPart);
+	const auto reply = ensureManager()->post(request, multiPart);
 	multiPart->setParent(reply);
 
 	connect(
@@ -380,6 +400,7 @@ void FilterUtils::publishFilters() {
 				Ui::Toast::Show(tr::ayu_FiltersToastFailPublish(tr::now));
 			}
 			reply->deleteLater();
+			releaseManagerIfIdle();
 		});
 }
 

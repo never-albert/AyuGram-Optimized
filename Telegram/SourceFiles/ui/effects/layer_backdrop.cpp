@@ -36,6 +36,12 @@ auto CapturingDepth = 0;
 	return QColor(16, 16, 16, alpha);
 }
 
+[[nodiscard]] QSize ScaledBackdropSize(QSize full, int scale) {
+	return QSize(
+		std::max(full.width() / scale, 1),
+		std::max(full.height() / scale, 1));
+}
+
 [[nodiscard]] QImage ProcessBackground(QImage image, int alpha, int scale) {
 	const auto size = image.size();
 	auto p = QPainter(&image);
@@ -46,13 +52,10 @@ auto CapturingDepth = 0;
 	return Images::DitherImage(
 		Images::BlurLargeImage(
 			std::move(image).scaled(
-				size / scale,
+				ScaledBackdropSize(size, scale),
 				Qt::IgnoreAspectRatio,
 				Qt::SmoothTransformation),
-			24).scaled(
-				size,
-				Qt::IgnoreAspectRatio,
-				Qt::SmoothTransformation));
+			24));
 }
 
 // WHY: the stack's private BackgroundWidget also shadows the hidden view's
@@ -294,8 +297,11 @@ void LayerBackdrop::checkStale() {
 		return;
 	}
 	const auto ratio = style::DevicePixelRatio();
+	const auto required = ScaledBackdropSize(
+		_owner->size() * ratio,
+		style::ConvertScale(4));
 	const auto &ready = _next.isNull() ? _image : _next;
-	if (ready.size() == _owner->size() * ratio
+	if (ready.size() == required
 		&& _night == IsNightMode()
 		&& _readyGeneration == _generation) {
 		_timer.cancel();
@@ -343,7 +349,9 @@ void LayerBackdrop::cache() {
 void LayerBackdrop::ready(QImage image, bool night, int generation) {
 	_caching = false;
 
-	const auto required = _owner->size() * style::DevicePixelRatio();
+	const auto required = ScaledBackdropSize(
+		_owner->size() * style::DevicePixelRatio(),
+		style::ConvertScale(4));
 	if (image.size() == required
 		&& night == IsNightMode()
 		&& generation == _generation) {

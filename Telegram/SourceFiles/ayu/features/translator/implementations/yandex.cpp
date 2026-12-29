@@ -9,6 +9,7 @@
 #include "ayu/features/translator/html_parser.h"
 #include "lang/lang_text_entity.h"
 
+#include <array>
 #include <memory>
 #include <QtCore/QPointer>
 #include <QtCore/QTimer>
@@ -35,23 +36,44 @@ YandexTranslator::YandexTranslator(QObject *parent)
 , _uuid(QUuid::createUuid().toString(QUuid::WithoutBraces).remove('-')) {
 }
 
+not_null<QNetworkAccessManager*> YandexTranslator::ensureNam() {
+	if (!_nam) {
+		_nam = std::make_unique<QNetworkAccessManager>();
+	}
+	++_activeRequests;
+	return _nam.get();
+}
+
+void YandexTranslator::releaseNamIfIdle() {
+	if (_activeRequests > 0 && --_activeRequests == 0) {
+		if (const auto nam = _nam.release()) {
+			nam->deleteLater();
+		}
+	}
+}
+
 QSet<QString> YandexTranslator::supportedLanguages() const {
-	static const auto languages = QSet<QString>{
-		u"az"_q, u"sq"_q, u"am"_q, u"en"_q, u"ar"_q, u"hy"_q, u"af"_q,
-		u"eu"_q, u"ba"_q, u"be"_q, u"bn"_q, u"my"_q, u"bg"_q, u"bs"_q,
-		u"cv"_q, u"cy"_q, u"hu"_q, u"vi"_q, u"ht"_q, u"gl"_q, u"nl"_q,
-		u"mrj"_q, u"el"_q, u"ka"_q, u"gu"_q, u"da"_q, u"he"_q, u"yi"_q,
-		u"id"_q, u"ga"_q, u"it"_q, u"is"_q, u"es"_q, u"kk"_q, u"kn"_q,
-		u"ca"_q, u"ky"_q, u"zh"_q, u"ko"_q, u"xh"_q, u"km"_q, u"lo"_q,
-		u"la"_q, u"lv"_q, u"lt"_q, u"lb"_q, u"mg"_q, u"ms"_q, u"ml"_q,
-		u"mt"_q, u"mk"_q, u"mi"_q, u"mr"_q, u"mhr"_q, u"mn"_q, u"de"_q,
-		u"ne"_q, u"no"_q, u"pa"_q, u"pap"_q, u"fa"_q, u"pl"_q, u"pt"_q,
-		u"ro"_q, u"ru"_q, u"ceb"_q, u"sr"_q, u"si"_q, u"sk"_q, u"sl"_q,
-		u"sw"_q, u"su"_q, u"tg"_q, u"th"_q, u"tl"_q, u"ta"_q, u"tt"_q,
-		u"te"_q, u"tr"_q, u"udm"_q, u"uz"_q, u"uk"_q, u"ur"_q, u"fi"_q,
-		u"fr"_q, u"hi"_q, u"hr"_q, u"cs"_q, u"sv"_q, u"gd"_q, u"et"_q,
-		u"eo"_q, u"jv"_q, u"ja"_q,
+	static constexpr auto kLanguages = std::array<const char*, 94>{
+		"az", "sq", "am", "en", "ar", "hy", "af",
+		"eu", "ba", "be", "bn", "my", "bg", "bs",
+		"cv", "cy", "hu", "vi", "ht", "gl", "nl",
+		"mrj", "el", "ka", "gu", "da", "he", "yi",
+		"id", "ga", "it", "is", "es", "kk", "kn",
+		"ca", "ky", "zh", "ko", "xh", "km", "lo",
+		"la", "lv", "lt", "lb", "mg", "ms", "ml",
+		"mt", "mk", "mi", "mr", "mhr", "mn", "de",
+		"ne", "no", "pa", "pap", "fa", "pl", "pt",
+		"ro", "ru", "ceb", "sr", "si", "sk", "sl",
+		"sw", "su", "tg", "th", "tl", "ta", "tt",
+		"te", "tr", "udm", "uz", "uk", "ur", "fi",
+		"fr", "hi", "hr", "cs", "sv", "gd", "et",
+		"eo", "jv", "ja",
 	};
+	auto languages = QSet<QString>();
+	languages.reserve(int(kLanguages.size()));
+	for (const auto code : kLanguages) {
+		languages.insert(QString::fromLatin1(code));
+	}
 	return languages;
 }
 
@@ -92,7 +114,10 @@ QPointer<QNetworkReply> YandexTranslator::startSingleTranslation(
 		ShouldWrapInHtml() ? Html::EntitiesToHtml(text) : text.text);
 	const auto body = postData.toString(QUrl::FullyEncoded).toUtf8();
 
-	const auto reply = QPointer<QNetworkReply>(_nam.post(request, body));
+	const auto reply = QPointer<QNetworkReply>(ensureNam()->post(request, body));
+	QObject::connect(reply, &QObject::destroyed, this, [=] {
+		releaseNamIfIdle();
+	});
 
 	const auto timer = new QTimer(reply);
 	timer->setSingleShot(true);

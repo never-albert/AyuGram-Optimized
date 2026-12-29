@@ -28,6 +28,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/network_reachability.h"
 #include "test/test_rpc_retry.h"
 
+#include <algorithm>
+
 namespace MTP {
 namespace {
 
@@ -332,7 +334,8 @@ Instance::Private::Private(
 	Expects(_config != nullptr);
 
 	const auto idealThreadPoolSize = QThread::idealThreadCount();
-	_fileSessionThreads.resize(2 * std::max(idealThreadPoolSize / 2, 1));
+	_fileSessionThreads.resize(
+		std::clamp(2 * std::max(idealThreadPoolSize / 2, 1), 2, 8));
 
 	details::unpaused(
 	) | rpl::on_next([=] {

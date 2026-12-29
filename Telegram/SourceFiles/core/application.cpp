@@ -115,13 +115,19 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtCore/QStandardPaths>
 #include <QtCore/QMimeDatabase>
 #include <QtGui/QGuiApplication>
+#include <QtGui/QPixmapCache>
 #include <QtGui/QScreen>
 
 #include <ksandbox.h>
+#ifdef Q_OS_WIN
+#include <windows.h>
+#include <malloc.h>
+#endif // Q_OS_WIN
 
 // AyuGram includes
 #include "ayu/ayu_infra.h"
 #include "ayu/ayu_settings.h"
+#include "ayu/data/ayu_database.h"
 #include "ayu/features/streamer_mode/streamer_mode.h"
 
 
@@ -169,6 +175,7 @@ const char kOptionSkipUrlSchemeRegister[] = "skip-url-scheme-register";
 
 struct Application::Private {
 	base::Timer quitTimer;
+	base::Timer memoryTrimTimer;
 	UiIntegration uiIntegration;
 	Settings settings;
 	std::unique_ptr<ProxyRotationManager> proxyRotation;
@@ -202,6 +209,27 @@ Application::Application()
 , _autoLockTimer([=] { checkAutoLock(); }) {
 	Ui::Integration::Set(&_private->uiIntegration);
 	_private->proxyRotation = std::make_unique<ProxyRotationManager>();
+	QPixmapCache::setCacheLimit(4096);
+	_private->memoryTrimTimer.setCallback([=] {
+		QPixmapCache::clear();
+		AyuDatabase::shrinkMemory();
+#ifdef Q_OS_WIN
+		_heapmin();
+		HeapCompact(GetProcessHeap(), 0);
+		auto anyVisible = false;
+		enumerateWindows([&](not_null<Window::Controller*> w) {
+			if (w->widget()->isVisible() && !w->widget()->isMinimized()) {
+				anyVisible = true;
+			}
+		});
+		if (!anyVisible) {
+			SetProcessWorkingSetSize(
+				GetCurrentProcess(),
+				SIZE_T(-1),
+				SIZE_T(-1));
+		}
+#endif // Q_OS_WIN
+	});
 
 	_platformIntegration->init();
 
@@ -1142,6 +1170,7 @@ void Application::checkLocalTime() {
 }
 
 void Application::handleAppActivated() {
+	_private->memoryTrimTimer.cancel();
 	checkLocalTime();
 	if (_lastActiveWindow) {
 		_lastActiveWindow->updateIsActiveFocus();
@@ -1149,6 +1178,7 @@ void Application::handleAppActivated() {
 }
 
 void Application::handleAppDeactivated() {
+	constexpr auto kMemoryTrimDelay = crl::time(20000);
 	enumerateWindows([&](not_null<Window::Controller*> w) {
 		w->updateIsActiveBlur();
 	});
@@ -1159,6 +1189,7 @@ void Application::handleAppDeactivated() {
 		session->updates().updateOnline();
 	}
 	Ui::Tooltip::Hide();
+	_private->memoryTrimTimer.callOnce(kMemoryTrimDelay);
 }
 
 rpl::producer<bool> Application::appDeactivatedValue() const {

@@ -17,6 +17,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #endif // !Q_OS_WIN && !Q_OS_MACOS
 
 #include <QImage>
+#include <QtCore/QThread>
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <limits>
@@ -524,12 +526,14 @@ CodecPointer MakeCodecPointer(CodecDescriptor descriptor) {
 		context->max_pixels = MaxPixelsForAreaLimit(
 			descriptor.videoMaxArea);
 	}
-	if (OptionFFmpegMultiThread.value()) {
-		av_opt_set_int(
-			context,
-			"threads",
-			OptionFFmpegThreadCount.value(),
-			0);
+	if (descriptor.threadCount > 0) {
+		av_opt_set_int(context, "threads", descriptor.threadCount, 0);
+	} else if (OptionFFmpegMultiThread.value()) {
+		const auto configured = OptionFFmpegThreadCount.value();
+		const auto threads = (configured > 0)
+			? configured
+			: std::clamp(QThread::idealThreadCount() / 2, 1, 4);
+		av_opt_set_int(context, "threads", threads, 0);
 	}
 	av_opt_set_int(context, "refcounted_frames", 1, 0);
 

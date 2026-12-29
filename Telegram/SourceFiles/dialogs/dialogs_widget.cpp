@@ -3758,6 +3758,11 @@ void Widget::searchReceived(
 		&& type.start) {
 		const auto i = process->queries.find(process->requestId);
 		if (i != process->queries.end()) {
+			constexpr auto kMaxSearchCacheSize = size_t(10);
+			if (process->cache.size() >= kMaxSearchCacheSize
+				&& !process->cache.contains(i->second)) {
+				process->cache.erase(process->cache.begin());
+			}
 			process->cache[i->second] = result;
 			process->queries.erase(i);
 		}

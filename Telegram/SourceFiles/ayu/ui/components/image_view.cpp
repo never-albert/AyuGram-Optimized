@@ -68,7 +68,15 @@ void ImageView::setImage(const QImage &image) {
 		}
 
 		this->animation.start(
-			[=] { update(); },
+			[=] {
+				if (!this->animation.animating()) {
+					this->prevImage = QImage();
+					this->baseImage = QImage();
+					this->prevDiffImage = QImage();
+					this->newDiffImage = QImage();
+				}
+				update();
+			},
 			0.0,
 			1.0,
 			kSwitchDuration,

@@ -272,7 +272,7 @@ void TcpConnection::ensureAvailableInBuffer(int amount) {
 		if (_usingLargeBuffer) {
 			bytes::copy(_smallBuffer, read);
 			_usingLargeBuffer = false;
-			_largeBuffer.clear();
+			_largeBuffer = bytes::vector();
 		} else {
 			bytes::move(_smallBuffer, read);
 		}
@@ -501,6 +501,8 @@ void TcpConnection::disconnectFromServer() {
 	_connectedLifetime.destroy();
 	_lifetime.destroy();
 	_socket = nullptr;
+	_smallBuffer = bytes::vector();
+	_largeBuffer = bytes::vector();
 }
 
 void TcpConnection::connectToServer(

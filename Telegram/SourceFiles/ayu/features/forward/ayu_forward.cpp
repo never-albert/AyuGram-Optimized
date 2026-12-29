@@ -263,7 +263,7 @@ void sendMedia(
 			file.close();
 			AyuSync::sendVoiceSync(
 				session,
-				data,
+				std::move(data),
 				document->duration(),
 				mediaType == SendMediaType::Round,
 				std::move(message));
@@ -456,6 +456,14 @@ void forwardMessagesInner(
 		// "i" is incremented in prepareMedia
 	}
 	state->updateBottomBar(*session, &peer->id, ForwardState::State::Finished);
+	if (!forwardState) {
+		crl::on_main([peerId = peer->id, state] {
+			const auto it = forwardStates.find(peerId);
+			if (it != forwardStates.end() && it->second == state) {
+				forwardStates.erase(it);
+			}
+		});
+	}
 }
 
 void intelligentForwardInner(
@@ -510,6 +518,12 @@ void intelligentForwardInner(
 	}
 
 	state->updateBottomBar(*session, &peer->id, ForwardState::State::Finished);
+	crl::on_main([peerId = peer->id, state] {
+		const auto it = forwardStates.find(peerId);
+		if (it != forwardStates.end() && it->second == state) {
+			forwardStates.erase(it);
+		}
+	});
 }
 
 } // namespace

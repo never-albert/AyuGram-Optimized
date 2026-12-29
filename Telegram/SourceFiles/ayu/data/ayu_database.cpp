@@ -160,7 +160,7 @@ void MigrateToV1(decltype(storage) &storage) {
 	storage.drop_table_if_exists("RegexFilter");
 }
 
-void RunMigrations(decltype(storage) &storage) {
+bool RunMigrations(decltype(storage) &storage) {
 	const auto migrations = std::map<int, Fn<void(decltype(storage) &)>>{
 		{ 1, MigrateToV1 },
 	};
@@ -179,13 +179,14 @@ void RunMigrations(decltype(storage) &storage) {
 
 	if (currentVersion >= kLatestVersion) {
 		LOG(("Database is ok"));
-		return;
+		return false;
 	}
 
 	LOG(("Database version: %1. Latest version: %2.")
 		.arg(currentVersion)
 		.arg(kLatestVersion));
 
+	auto migrated = false;
 	for (auto v = currentVersion + 1; v <= kLatestVersion; ++v) {
 		if (migrations.contains(v)) {
 			try {
@@ -198,6 +199,7 @@ void RunMigrations(decltype(storage) &storage) {
 					set(c(&SchemaVersion::version) = v),
 					where(c(&SchemaVersion::id) == 1));
 				storage.commit();
+				migrated = true;
 				LOG(("Applied migration for version: %1.").arg(v));
 			} catch (...) {
 				storage.rollback();
@@ -206,6 +208,7 @@ void RunMigrations(decltype(storage) &storage) {
 			}
 		}
 	}
+	return migrated;
 }
 
 } // namespace
@@ -269,12 +272,20 @@ void moveCurrentDatabase() {
 
 void initialize() {
 	std::lock_guard lock(databaseMutex);
+	storage.on_open = [](sqlite3 *db) {
+		sqlite3_exec(
+			db,
+			"PRAGMA cache_size = -512; PRAGMA wal_autocheckpoint = 250;",
+			nullptr,
+			nullptr,
+			nullptr);
+	};
 	try {
 		SyncSchema();
 
-		RunMigrations(storage);
-
-		SyncSchema();
+		if (RunMigrations(storage)) {
+			SyncSchema();
+		}
 	} catch (const std::exception &ex) {
 		LOG(("Database initialization failed: %1").arg(ex.what()));
 		RecreateDatabase();
@@ -290,6 +301,14 @@ void initialize() {
 		storage.pragma.journal_mode(journal_mode::WAL);
 	} catch (const std::exception &ex) {
 		LOG(("Failed to enable WAL: %1").arg(ex.what()));
+	}
+}
+
+void shrinkMemory() {
+	std::lock_guard lock(databaseMutex);
+	try {
+		storage.db_release_memory();
+	} catch (...) {
 	}
 }
 

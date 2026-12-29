@@ -163,7 +163,7 @@ struct Cover {
 }
 
 [[nodiscard]] std::optional<QRgb> ExtractColorFromCover(
-		const QPixmap &cover) {
+		const QImage &cover) {
 	const auto palette = Ayu::Ui::Palette::From(cover).generate();
 
 	auto swatch = palette.darkVibrantSwatch();
@@ -285,25 +285,21 @@ void AyuMusicButton::makeCover() {
 	const auto performerText = _performerText;
 	const auto titleText = _titleText;
 	const auto overrideBg = _overrideBg;
+	const auto coverSize = CoverSize();
+	const auto coverSizePx = coverSize * style::DevicePixelRatio();
 	crl::async([=] {
 		const auto &settings = AyuSettings::getInstance();
-		const auto size = CoverSize();
+		const auto size = coverSize;
 
 		auto cover = GetCurrentCover(mediaView, QSize(size, size));
+		auto fetchedCoverImage = QImage();
 
 		if (cover.noCover && !settings.reduceNetworkActivity()) {
-			const auto pix = Ayu::Ui::Itunes::FetchCover(
+			fetchedCoverImage = Ayu::Ui::Itunes::FetchCoverImage(
 				performerText,
 				titleText,
-				size);
-			if (!pix.isNull()) {
-				const auto img = Image(pix.toImage());
-				const auto args = Images::PrepareArgs{
-					.options = Images::Option::RoundSmall,
-					.outer = QSize(size, size),
-				};
-				cover.pixToDraw = img.pix(QSize(size, size), args);
-				cover.pixToBg = pix;
+				coverSizePx);
+			if (!fetchedCoverImage.isNull()) {
 				cover.noCover = false;
 			}
 		}
@@ -311,7 +307,10 @@ void AyuMusicButton::makeCover() {
 		auto bgColor = QColor();
 		if (cover.noCover || !settings.adaptiveCoverColor()) {
 			bgColor = GetNoCoverBgColor(overrideBg);
-		} else if (const auto color = ExtractColorFromCover(cover.pixToBg)) {
+		} else if (const auto color = ExtractColorFromCover(
+				!fetchedCoverImage.isNull()
+					? fetchedCoverImage
+					: cover.pixToBg.toImage())) {
 			bgColor = QColor::fromRgb(*color);
 		} else {
 			// example: fully black image
@@ -319,10 +318,23 @@ void AyuMusicButton::makeCover() {
 			bgColor = GetNoCoverBgColor(overrideBg);
 		}
 
-		crl::on_main([=, cover = std::move(cover)] {
+		crl::on_main([
+			=,
+			cover = std::move(cover),
+			fetchedCoverImage = std::move(fetchedCoverImage)
+		]() mutable {
 			const auto strong = weak.get();
 			if (!strong) {
 				return;
+			}
+
+			if (!fetchedCoverImage.isNull()) {
+				const auto img = Image(std::move(fetchedCoverImage));
+				const auto args = Images::PrepareArgs{
+					.options = Images::Option::RoundSmall,
+					.outer = QSize(size, size),
+				};
+				cover.pixToDraw = img.pix(QSize(size, size), args);
 			}
 
 			strong->_currentCover = ResultCover{

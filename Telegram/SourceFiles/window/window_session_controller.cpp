@@ -3881,6 +3881,13 @@ void SessionController::pushLastUsedChatTheme(
 	} else if (i != begin(_lastUsedCustomChatThemes)) {
 		std::rotate(begin(_lastUsedCustomChatThemes), i, i + 1);
 	}
+	for (auto j = begin(_customChatThemes); j != end(_customChatThemes);) {
+		if (!j->second.caching && j->second.theme.expired()) {
+			j = _customChatThemes.erase(j);
+		} else {
+			++j;
+		}
+	}
 }
 
 not_null<Ui::ChatTheme*> SessionController::currentChatTheme() const {
@@ -3901,6 +3908,7 @@ void SessionController::setChatStyleTheme(
 
 void SessionController::clearCachedChatThemes() {
 	_customChatThemes.clear();
+	_lastUsedCustomChatThemes.clear();
 }
 
 void SessionController::overridePeerTheme(

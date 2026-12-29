@@ -6,9 +6,16 @@
 // Copyright @Radolyn, 2026
 #pragma once
 
+#include <QtGui/QImage>
 #include <QtGui/QPixmap>
 
 namespace Ayu::Ui::Itunes {
+
+[[nodiscard]] QImage FetchCoverImage(
+	const QString &performer,
+	const QString &title,
+	int sizeHintPx = 300,
+	int timeoutMs = 5000);
 
 [[nodiscard]] QPixmap FetchCover(
 	const QString &performer,

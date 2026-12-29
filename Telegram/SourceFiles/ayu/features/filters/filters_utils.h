@@ -55,9 +55,10 @@ public:
 		const Data::Group *group);
 
 private:
-	FilterUtils()
-		: _manager(std::make_unique<QNetworkAccessManager>()) {
-	}
+	FilterUtils() = default;
+
+	[[nodiscard]] not_null<QNetworkAccessManager*> ensureManager();
+	void releaseManagerIfIdle();
 
 	void handleResponse(const QByteArray &response);
 	void gotFailure(const QNetworkReply::NetworkError &error);
@@ -66,5 +67,6 @@ private:
 	void applyChanges(const ApplyChanges &changes);
 
 	std::unique_ptr<QNetworkAccessManager> _manager = nullptr;
+	int _activeRequests = 0;
 
 };

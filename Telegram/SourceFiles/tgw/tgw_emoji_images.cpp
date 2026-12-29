@@ -20,9 +20,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 namespace Tgw {
 namespace {
 
-constexpr auto kMaxTileBytes = int64(8 * 1024 * 1024);
+constexpr auto kMaxTileBytes = int64(4 * 1024 * 1024);
 constexpr auto kMaxTileCeiling = 4 * kMaxTileBytes;
-constexpr auto kMaxIsolatedBytes = int64(16 * 1024 * 1024);
+constexpr auto kMaxIsolatedBytes = int64(8 * 1024 * 1024);
 constexpr auto kShareBatch = kMaxTileBytes / 2;
 constexpr auto kShareHeld = kMaxTileCeiling - kMaxTileBytes;
 constexpr auto kShareBurst = kMaxTileCeiling;

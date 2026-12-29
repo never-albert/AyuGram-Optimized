@@ -48,7 +48,6 @@ std::unordered_set<ID> default_channels = {
 
 void RCManager::start() {
 	DEBUG_LOG(("RCManager: starting"));
-	_manager = std::make_unique<QNetworkAccessManager>();
 
 	_timer = new QTimer(this);
 	connect(_timer, &QTimer::timeout, this, &RCManager::makeRequest);
@@ -58,6 +57,7 @@ void RCManager::start() {
 		if (disabled) {
 			_timer->stop();
 			clearSentRequest();
+			releaseManager();
 		} else {
 			makeRequest();
 			_timer->start(kRefreshInterval);
@@ -72,7 +72,7 @@ void RCManager::makeRequest() {
 
 void RCManager::sendRequest() {
 	if (!_manager) {
-		return;
+		_manager = std::make_unique<QNetworkAccessManager>();
 	}
 
 	const auto url = QString::fromLatin1(_useExteraFallback ? kExteraUrl : kPrimaryUrl);
@@ -116,6 +116,8 @@ void RCManager::gotResponse() {
 	if (!handleResponse(response)) {
 		LOG(("RCManager: Error bad map size: %1").arg(response.size()));
 		gotFailure(QNetworkReply::UnknownContentError);
+	} else {
+		releaseManager();
 	}
 }
 
@@ -148,11 +150,11 @@ bool RCManager::applyResponse(const QByteArray &response) {
 	const auto supporterChannels = root.value("supporterChannels").toArray();
 	const auto customBadges = root.value("customBadges").toArray();
 
-	_developers.clear();
-	_officialChannels.clear();
-	_supporters.clear();
-	_supporterChannels.clear();
-	_customBadges.clear();
+	decltype(_developers)().swap(_developers);
+	decltype(_officialChannels)().swap(_officialChannels);
+	decltype(_supporters)().swap(_supporters);
+	decltype(_supporterChannels)().swap(_supporterChannels);
+	decltype(_customBadges)().swap(_customBadges);
 
 	for (const auto &developer : developers) {
 		if (const auto id = developer.toVariant().toLongLong()) {
@@ -226,6 +228,7 @@ void RCManager::gotFailure(QNetworkReply::NetworkError e) {
 	if (const auto reply = base::take(_reply)) {
 		reply->deleteLater();
 	}
+	releaseManager();
 }
 
 void RCManager::clearSentRequest() {
@@ -237,6 +240,12 @@ void RCManager::clearSentRequest() {
 	disconnect(reply, &QNetworkReply::errorOccurred, nullptr, nullptr);
 	reply->abort();
 	reply->deleteLater();
+}
+
+void RCManager::releaseManager() {
+	if (const auto manager = _manager.release()) {
+		manager->deleteLater();
+	}
 }
 
 RCManager::~RCManager() {

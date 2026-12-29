@@ -88,6 +88,7 @@ private:
 	void gotResponse();
 	void gotFailure(QNetworkReply::NetworkError e);
 	void clearSentRequest();
+	void releaseManager();
 	bool handleResponse(const QByteArray &response);
 	bool applyResponse(const QByteArray &response);
 

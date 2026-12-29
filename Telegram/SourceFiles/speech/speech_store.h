@@ -88,6 +88,11 @@ private:
 		std::shared_ptr<const TinylidModel> languageIdentifier;
 		Ids ids;
 	};
+	struct WeakOwner {
+		std::weak_ptr<const tinyasr_models> recognizer;
+		std::weak_ptr<const TinylidModel> languageIdentifier;
+		Ids ids;
+	};
 	using ReferencesHandler = FnMut<void(const Data::UpdatedFileReferences&)>;
 	struct Loader {
 		Entry entry;
@@ -176,7 +181,7 @@ private:
 
 	const not_null<Catalog*> _catalog;
 	std::vector<InstalledEntry> _installed;
-	base::flat_map<QString, Owner> _owners;
+	base::flat_map<QString, WeakOwner> _owners;
 	base::flat_map<uint64, Loader> _loaders;
 	base::flat_map<QString, Download> _downloads;
 	base::flat_map<QString, Waiters> _loads;

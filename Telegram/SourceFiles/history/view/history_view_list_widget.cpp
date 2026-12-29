@@ -1839,6 +1839,12 @@ void ListWidget::visibleTopBottomUpdated(
 	session().data().itemVisibilitiesUpdated();
 	_applyUpdatedScrollState.call();
 
+	const auto visibleHeight = _visibleBottom - _visibleTop;
+	session().data().unloadHeavyViewParts(
+		this,
+		_visibleTop - 2 * visibleHeight,
+		_visibleBottom + 2 * visibleHeight);
+
 	_emojiInteractions->visibleAreaUpdated(_visibleTop, _visibleBottom);
 	if (_overlayHost) {
 		_overlayHost->updatePosition();

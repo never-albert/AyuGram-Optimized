@@ -24,7 +24,7 @@ constexpr auto kStartWaitedInSession = 4 * kDownloadPartSize;
 constexpr auto kMaxWaitedInSession = 16 * kDownloadPartSize;
 constexpr auto kStartSessionsCount = 1;
 constexpr auto kMaxSessionsCount = 8;
-constexpr auto kMaxTaskDataParts = 2 * kMaxSessionsCount
+constexpr auto kMaxTaskDataParts = kMaxSessionsCount
 	* (kMaxWaitedInSession / kDownloadPartSize);
 constexpr auto kMaxTrackedSessionRemoves = 64;
 constexpr auto kRetryAddSessionTimeout = 8 * crl::time(1000);

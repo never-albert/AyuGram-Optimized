@@ -860,7 +860,9 @@ void ChatBackground::setPrepared(
 	_imageMonoColor = _gradient.isNull()
 		? Ui::CalculateImageMonoColor(_prepared)
 		: std::nullopt;
-	_preparedForTiled = Ui::PrepareImageForTiled(_prepared);
+	_preparedForTiled = tile()
+		? Ui::PrepareImageForTiled(_prepared)
+		: QImage();
 }
 
 void ChatBackground::setPaper(const Data::WallPaper &paper) {
@@ -1027,6 +1029,11 @@ void ChatBackground::setTile(bool tile) {
 		setTileDayValue(tile);
 	}
 	if (this->tile() != old) {
+		if (tile && _preparedForTiled.isNull() && !_prepared.isNull()) {
+			_preparedForTiled = Ui::PrepareImageForTiled(_prepared);
+		} else if (!tile) {
+			_preparedForTiled = QImage();
+		}
 		if (!Data::details::IsTestingThemeWallPaper(_paper)
 			&& !Data::details::IsTestingDefaultWallPaper(_paper)) {
 			Local::writeSettings();
@@ -1188,6 +1195,8 @@ void ChatBackground::keepApplied(const Object &object, bool write) {
 			writeNewBackgroundSettings();
 		}
 	}
+	_originalForRevert = QImage();
+	_paperForRevert = Data::WallPaper();
 	_updates.fire({ BackgroundUpdate::Type::ApplyingTheme, tile() });
 }
 

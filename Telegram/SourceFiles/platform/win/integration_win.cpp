@@ -23,9 +23,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_controller.h"
 
 
+#include <QtCore/QAbstractEventDispatcher>
 #include <QtCore/QAbstractNativeEventFilter>
 #include <private/qguiapplication_p.h>
 
+#include <malloc.h>
 #include <propvarutil.h>
 #include <propkey.h>
 
@@ -33,6 +35,7 @@ namespace Platform {
 namespace {
 
 constexpr auto kPowerBroadcastDebounce = crl::time(1000);
+constexpr auto kMemoryTrimInterval = crl::time(30000);
 
 } // namespace
 
@@ -56,6 +59,17 @@ void WindowsIntegration::init() {
 #endif // Qt >= 6.5.0
 	QCoreApplication::instance()->installNativeEventFilter(this);
 	_taskbarCreatedMsgId = RegisterWindowMessage(L"TaskbarButtonCreated");
+	_memoryTrim = QObject::connect(
+		QCoreApplication::eventDispatcher(),
+		&QAbstractEventDispatcher::aboutToBlock,
+		[=] {
+			const auto now = crl::now();
+			if (now - _memoryTrimmed >= kMemoryTrimInterval) {
+				_heapmin();
+				HeapCompact(GetProcessHeap(), 0);
+				_memoryTrimmed = now;
+			}
+		});
 }
 
 WindowsIntegration::~WindowsIntegration() = default;

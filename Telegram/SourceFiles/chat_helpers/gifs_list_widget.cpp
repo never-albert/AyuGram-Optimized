@@ -315,6 +315,10 @@ void GifsListWidget::inlineResultsDone(const MTPmessages_BotResults &result) {
 		auto queryId = d.vquery_id().v;
 
 		if (it == _inlineCache.cend()) {
+			constexpr auto kMaxInlineCacheSize = size_t(8);
+			if (_inlineCache.size() >= kMaxInlineCacheSize) {
+				_inlineCache.erase(_inlineCache.begin());
+			}
 			it = _inlineCache.emplace(
 				_inlineQuery,
 				std::make_unique<InlineCacheEntry>()).first;

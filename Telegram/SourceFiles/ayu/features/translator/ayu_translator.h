@@ -13,6 +13,7 @@
 #include <functional>
 #include <list>
 #include <unordered_map>
+#include <QtCore/QHash>
 #include <QtCore/QString>
 
 class QNetworkReply;
@@ -98,7 +99,6 @@ public:
 
 private:
 	struct CacheEntry {
-		TextWithEntities originalText;
 		TextWithEntities translatedText;
 		QString fromLang;
 		QString toLang;
@@ -111,6 +111,19 @@ private:
 
 	using CacheKey = QString;
 	using CacheIterator = std::list<std::pair<CacheKey, CacheEntry>>::iterator;
+
+	struct CacheKeyPtrHash {
+		[[nodiscard]] size_t operator()(const CacheKey *key) const noexcept {
+			return qHash(*key);
+		}
+	};
+	struct CacheKeyPtrEqual {
+		[[nodiscard]] bool operator()(
+				const CacheKey *a,
+				const CacheKey *b) const noexcept {
+			return *a == *b;
+		}
+	};
 
 	[[nodiscard]] static QString GenerateCacheKey(
 		const QString &text,
@@ -126,7 +139,11 @@ private:
 	void removeLeastRecentlyUsed();
 
 	std::list<std::pair<CacheKey, CacheEntry>> _cacheList;
-	std::unordered_map<CacheKey, CacheIterator> _cacheMap;
+	std::unordered_map<
+		const CacheKey*,
+		CacheIterator,
+		CacheKeyPtrHash,
+		CacheKeyPtrEqual> _cacheMap;
 
 	mtpRequestId _nextId = 1;
 	std::unordered_map<mtpRequestId, Pending> _pending;

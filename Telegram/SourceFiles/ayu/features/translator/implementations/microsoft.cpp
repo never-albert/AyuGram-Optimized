@@ -95,6 +95,22 @@ MicrosoftTranslator::MicrosoftTranslator(QObject *parent)
 : MultiThreadTranslator(parent) {
 }
 
+not_null<QNetworkAccessManager*> MicrosoftTranslator::ensureNam() {
+	if (!_nam) {
+		_nam = std::make_unique<QNetworkAccessManager>();
+	}
+	++_activeRequests;
+	return _nam.get();
+}
+
+void MicrosoftTranslator::releaseNamIfIdle() {
+	if (_activeRequests > 0 && --_activeRequests == 0) {
+		if (const auto nam = _nam.release()) {
+			nam->deleteLater();
+		}
+	}
+}
+
 QPointer<QNetworkReply> MicrosoftTranslator::startSingleTranslation(
 		const MultiThreadArgs &args) {
 	const auto &text = args.parsedData.text;
@@ -142,7 +158,10 @@ QPointer<QNetworkReply> MicrosoftTranslator::startSingleTranslation(
 		u"application/json; charset=UTF-8"_q);
 	request.setRawHeader("X-Mt-Signature", Signature(path));
 
-	const auto reply = QPointer<QNetworkReply>(_nam.post(request, body));
+	const auto reply = QPointer<QNetworkReply>(ensureNam()->post(request, body));
+	QObject::connect(reply, &QObject::destroyed, this, [=] {
+		releaseNamIfIdle();
+	});
 
 	const auto timer = new QTimer(reply);
 	timer->setSingleShot(true);

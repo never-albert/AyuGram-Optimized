@@ -217,6 +217,7 @@ bool FrameGenerator::Impl::initFormat() {
 		.timeBase = info->time_base,
 		.hwAllowed = false,
 		.videoMaxArea = kMaxArea,
+		.threadCount = 1,
 	});
 	return true;
 }

@@ -131,6 +131,9 @@ void GhostModeAccountSettings::setSendUploadProgress(bool val) {
 void GhostModeAccountSettings::setSendOfflinePacketAfterOnline(bool val) {
 	if (_sendOfflinePacketAfterOnline.current() == val) return;
 	_sendOfflinePacketAfterOnline = val;
+	if (val) {
+		AyuWorker::initialize();
+	}
 	AyuSettings::save();
 }
 

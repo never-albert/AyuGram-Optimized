@@ -344,13 +344,6 @@ void File::Context::start(StartOptions options) {
 		return;
 	}
 
-	if (video.codec) {
-		_queuedPackets[video.index].reserve(kMaxQueuedPackets);
-	}
-	if (audio.codec) {
-		_queuedPackets[audio.index].reserve(kMaxQueuedPackets);
-	}
-
 	const auto header = _reader->headerSize();
 	if (!_delegate->fileReady(header, std::move(video), std::move(audio))) {
 		return fail(Error::OpenFailed);

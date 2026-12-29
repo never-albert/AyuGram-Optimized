@@ -22,11 +22,11 @@ namespace {
 
 template <typename DerivedMessage>
 [[nodiscard]] std::vector<AyuMessageBase> ConvertToBase(
-		const std::vector<DerivedMessage> &messages) {
+		std::vector<DerivedMessage> &&messages) {
 	auto based = std::vector<AyuMessageBase>();
 	based.reserve(messages.size());
-	for (const auto &msg : messages) {
-		based.push_back(static_cast<AyuMessageBase>(msg));
+	for (auto &msg : messages) {
+		based.push_back(static_cast<AyuMessageBase&&>(msg));
 	}
 	return based;
 }

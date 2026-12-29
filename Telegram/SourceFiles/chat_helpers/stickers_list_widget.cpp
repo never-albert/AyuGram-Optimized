@@ -3588,10 +3588,10 @@ void StickersListWidget::setSection(Section section) {
 
 void StickersListWidget::clearHeavyData() {
 	for (auto &set : shownSets()) {
-		clearHeavyIn(set, false);
+		clearHeavyIn(set, true);
 	}
 	for (auto &set : _searchShortcutSets) {
-		clearHeavyIn(set, false);
+		clearHeavyIn(set, true);
 	}
 }
 

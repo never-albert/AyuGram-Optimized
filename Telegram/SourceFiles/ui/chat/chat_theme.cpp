@@ -725,6 +725,9 @@ const BackgroundState &ChatTheme::backgroundState(QSize area) {
 void ChatTheme::clearBackgroundState() {
 	_backgroundState = BackgroundState();
 	_backgroundFade.stop();
+	_backgroundNext = {};
+	_nextCachingRequest = {};
+	_bubblesBackground = {};
 }
 
 bool ChatTheme::readyForBackgroundRotation() const {

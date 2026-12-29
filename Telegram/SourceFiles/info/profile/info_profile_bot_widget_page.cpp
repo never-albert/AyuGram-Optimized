@@ -56,6 +56,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_menu_icons.h"
 #include "styles/style_tgw.h"
 
+#include <QtCore/QCryptographicHash>
+
 // AyuGram includes
 #include "ayu/ayu_settings.h"
 #include "styles/style_ayu_styles.h"
@@ -369,7 +371,10 @@ bool BotWidgetPage::runAllowed() const {
 	}
 	const auto &allowed = AllowedToRun();
 	const auto i = allowed.find(LookupRunKey(_bot));
-	return (i != end(allowed)) && (i->second == _html);
+	return (i != end(allowed))
+		&& (i->second == QCryptographicHash::hash(
+			_html,
+			QCryptographicHash::Sha256));
 }
 
 void BotWidgetPage::setupRunButton() {
@@ -403,7 +408,9 @@ void BotWidgetPage::runWidget() {
 	if (_runtime) {
 		return;
 	}
-	AllowedToRun()[LookupRunKey(_bot)] = _html;
+	AllowedToRun()[LookupRunKey(_bot)] = QCryptographicHash::hash(
+		_html,
+		QCryptographicHash::Sha256);
 	_run = nullptr;
 	setupRuntime();
 	_runtime->setTheme(Tgw::ProfileTheme(controller()->listBackground()->c));

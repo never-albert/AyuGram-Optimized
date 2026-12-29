@@ -172,5 +172,9 @@ void ThemeSelectorBox::setupContent() {
 		closeBox();
 	});
 
+	boxClosing() | rpl::on_next([=] {
+		AyuFeatures::MessageShot::setChosenBackground(std::nullopt);
+	}, lifetime());
+
 	setDimensionsToContent(st::boxWidth, container);
 }

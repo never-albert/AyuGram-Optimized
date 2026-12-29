@@ -56,8 +56,8 @@ std::vector<char> serializeObject(MTPObject object) {
 }
 
 template<typename MTPObject>
-MTPObject deserializeObject(std::vector<char> serialized) {
-	gsl::span<char> span(serialized.data(), serialized.size());
+MTPObject deserializeObject(const std::vector<char> &serialized) {
+	gsl::span<const char> span(serialized.data(), serialized.size());
 
 	auto from = reinterpret_cast<const mtpPrime*>(span.data());
 	const auto end = from + span.size() / sizeof(mtpPrime);
@@ -90,7 +90,7 @@ auto serializeTextWithEntities(not_null<HistoryItem*> item)
 }
 
 MTPVector<MTPMessageEntity> deserializeTextWithEntities(
-		std::vector<char> serialized) {
+		const std::vector<char> &serialized) {
 	return deserializeObject<MTPVector<MTPMessageEntity>>(serialized);
 }
 

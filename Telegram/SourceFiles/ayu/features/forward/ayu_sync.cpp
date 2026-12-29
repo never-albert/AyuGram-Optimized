@@ -578,13 +578,17 @@ void sendStickerSync(
 
 void sendVoiceSync(
 		not_null<Main::Session*> session,
-		const QByteArray &data,
+		QByteArray &&data,
 		int64_t duration,
 		bool video,
 		Api::MessageToSend &&message) {
 	const auto action = message.action;
 
-	crl::on_main([=] {
+	crl::on_main([
+		=,
+		data = std::move(data),
+		caption = std::move(message.textWithTags)
+	]() mutable {
 		const auto to = FileLoadTo(
 			action.history->peer->id,
 			action.options,
@@ -593,12 +597,12 @@ void sendVoiceSync(
 		session->api().fileLoader()->addTask(
 			std::make_unique<FileLoadTask>(FileLoadTask::VoiceArgs{
 				.session = session,
-				.voice = data,
+				.voice = std::move(data),
 				.duration = duration,
 				.waveform = QVector<signed char>(),
 				.video = video,
 				.to = to,
-				.caption = message.textWithTags,
+				.caption = std::move(caption),
 			}));
 	});
 	waitForMsgSync(session, action);

@@ -8,6 +8,9 @@
 
 #include "rpl/lifetime.h"
 
+#include <memory>
+
+#include <QtNetwork/QNetworkAccessManager>
 #include <QtNetwork/QNetworkReply>
 #include <QtXml/QDomDocument>
 
@@ -27,6 +30,7 @@ private:
 	AyuLanguage();
 	~AyuLanguage() override = default;
 
+	void releaseNetworkManager();
 	void reloadLanguage();
 	void fetchFinished(not_null<QNetworkReply*> reply);
 	void loadCachedLanguage();
@@ -34,7 +38,7 @@ private:
 	[[nodiscard]] QString getCacheDir() const;
 	[[nodiscard]] QString getCachePath(const QString &langId) const;
 
-	QNetworkAccessManager _networkManager;
+	std::unique_ptr<QNetworkAccessManager> _networkManager;
 	QNetworkReply *_chkReply = nullptr;
 	bool _needFallback = false;
 	QString _currentLangId;

@@ -77,7 +77,7 @@ std::optional<bool> isFiltered(
 	const auto exclusions = cache->exclusionsByDialogId.find(dialogId);
 	const auto hasExclusions = (exclusions != cache->exclusionsByDialogId.end());
 	for (const auto &pattern : cache->sharedPatterns) {
-		if (hasExclusions && exclusions->second.contains(pattern)) {
+		if (hasExclusions && exclusions->second.contains(pattern.id)) {
 			continue;
 		}
 		if (matches(pattern.pattern)) {
@@ -173,11 +173,16 @@ bool filtered(const not_null<HistoryItem*> item) {
 	if (cached) {
 		return *cached;
 	}
-	const auto group = item->history()->owner().groups().find(item);
 	const auto cache = FiltersCacheController::snapshot();
+	const auto dialogId = getDialogIdFromPeer(item->history()->peer);
+	if (cache->sharedPatterns.empty()
+		&& !cache->patternsByDialogId.contains(dialogId)) {
+		return false;
+	}
+	const auto group = item->history()->owner().groups().find(item);
 	const auto res = isFiltered(
 		FilterUtils::ExtractAllText(item, group),
-		getDialogIdFromPeer(item->history()->peer),
+		dialogId,
 		cache);
 
 	// sometimes item has empty text.

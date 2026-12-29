@@ -32,15 +32,14 @@ constexpr auto kPostfixes = {
 
 // hard-coded languages
 [[nodiscard]] QString MapLangId(const QString &id) {
-	static const auto mapping = std::map<QString, QString>{
-		{ u"pt-br"_q, u"pt"_q },
-		{ u"zh-hans-beta"_q, u"zh-hans"_q },
-		{ u"zh-hant-beta"_q, u"zh-hant"_q },
-		{ u"zh-hans-raw"_q, u"zh-hans"_q },
-		{ u"zh-hant-raw"_q, u"zh-hant"_q },
-	};
-	const auto i = mapping.find(id);
-	return (i != mapping.end()) ? i->second : id;
+	if (id == u"pt-br"_q) {
+		return u"pt"_q;
+	} else if (id == u"zh-hans-beta"_q || id == u"zh-hans-raw"_q) {
+		return u"zh-hans"_q;
+	} else if (id == u"zh-hant-beta"_q || id == u"zh-hant-raw"_q) {
+		return u"zh-hant"_q;
+	}
+	return id;
 }
 
 } // namespace
@@ -65,10 +64,17 @@ AyuLanguage *AyuLanguage::currentInstance() {
 	return instance;
 }
 
+void AyuLanguage::releaseNetworkManager() {
+	if (const auto manager = _networkManager.release()) {
+		manager->deleteLater();
+	}
+}
+
 void AyuLanguage::reloadLanguage() {
 	if (const auto reply = base::take(_chkReply)) {
 		reply->abort();
 	}
+	releaseNetworkManager();
 	_needFallback = false;
 	loadCachedLanguage();
 	fetchLanguage(Lang::GetInstance().id(), Lang::GetInstance().baseId());
@@ -148,7 +154,10 @@ void AyuLanguage::fetchLanguage(const QString &id, const QString &baseId) {
 			networkProxy = ToNetworkProxy(ToDirectIpProxy(proxy));
 		}
 	}
-	_networkManager.setProxy(networkProxy);
+	if (!_networkManager) {
+		_networkManager = std::make_unique<QNetworkAccessManager>();
+	}
+	_networkManager->setProxy(networkProxy);
 
 	// using `jsdelivr` since China (...and maybe other?) users have some problems with GitHub
 	// https://crowdin.com/project/ayugram/discussions/6
@@ -156,7 +165,7 @@ void AyuLanguage::fetchLanguage(const QString &id, const QString &baseId) {
 	const auto url = QUrl(
 		u"https://cdn.jsdelivr.net/gh/AyuGram/Languages@l10n_main/values/langs/%1/Shared.json"_q.arg(
 			requestId));
-	const auto reply = _networkManager.get(QNetworkRequest(url));
+	const auto reply = _networkManager->get(QNetworkRequest(url));
 	_chkReply = reply;
 	connect(reply, &QNetworkReply::finished, this, [=] {
 		reply->deleteLater();
@@ -185,10 +194,12 @@ void AyuLanguage::fetchFinished(not_null<QNetworkReply*> reply) {
 		return;
 	} else if (reply->error() != QNetworkReply::NoError) {
 		LOG(("AyuGram Language network error: %1").arg(reply->error()));
+		releaseNetworkManager();
 		return;
 	}
 
 	const auto result = reply->readAll().trimmed();
+	releaseNetworkManager();
 	auto error = QJsonParseError();
 	const auto doc = QJsonDocument::fromJson(result, &error);
 	if (error.error == QJsonParseError::NoError) {

@@ -35,9 +35,12 @@ rpl::producer<> updates() {
 	return filtersUpdateStream.events();
 }
 
+constexpr auto kMaxCachedNegativeEntries = size_t(4096);
+
 std::shared_ptr<const Cache> cache;
 
 std::unordered_map<long long, std::unordered_map<int64, bool>> filteredMessages;
+std::size_t filteredNegativeCount = 0;
 std::unordered_set<BareId> dialogsWithHiddenBlockedMessages; // purely for show / hide filtered messages
 
 std::shared_ptr<const Cache> buildCache() {
@@ -99,6 +102,7 @@ void rebuildCache() {
 		const auto filteredLock = std::lock_guard(filteredMessagesMutex);
 		cache = std::move(next);
 		filteredMessages.clear();
+		filteredNegativeCount = 0;
 		dialogsWithHiddenBlockedMessages.clear();
 	}
 }
@@ -113,7 +117,7 @@ ExclusionsByDialogId buildExclusions(
 
 		for (const auto &filter : shared) {
 			if (filter.id == exclusion.filterId) {
-				exclusionSet.insert(filter);
+				exclusionSet.insert(filter.id);
 				break;
 			}
 		}
@@ -194,11 +198,39 @@ void putFiltered(
 	}
 
 	const auto filteredLock = std::lock_guard(filteredMessagesMutex);
+	if (!res && filteredNegativeCount >= kMaxCachedNegativeEntries) {
+		for (auto dIt = filteredMessages.begin(); dIt != filteredMessages.end();) {
+			auto &entries = dIt->second;
+			for (auto eIt = entries.begin(); eIt != entries.end();) {
+				if (!eIt->second) {
+					eIt = entries.erase(eIt);
+				} else {
+					++eIt;
+				}
+			}
+			if (entries.empty()) {
+				dIt = filteredMessages.erase(dIt);
+			} else {
+				++dIt;
+			}
+		}
+		filteredNegativeCount = 0;
+	}
 	auto &dialog = filteredMessages[item->history()->peer->id.value];
-	dialog[item->id.bare] = res;
+	const auto [it, inserted] = dialog.insert_or_assign(item->id.bare, res);
+	if (inserted && !res) {
+		++filteredNegativeCount;
+	} else if (!inserted && res && filteredNegativeCount > 0) {
+		--filteredNegativeCount;
+	}
 	if (group && res) {
 		for (const auto &groupItem : group->items) {
-			dialog[groupItem->id.bare] = true;
+			const auto [gIt, gInserted] = dialog.insert_or_assign(
+				groupItem->id.bare,
+				true);
+			if (!gInserted && filteredNegativeCount > 0) {
+				--filteredNegativeCount;
+			}
 		}
 	}
 }
@@ -215,7 +247,13 @@ void invalidateSingle(not_null<HistoryItem*> item) {
 		return;
 	}
 
+	if (!it->second && filteredNegativeCount > 0) {
+		--filteredNegativeCount;
+	}
 	dialogIt->second.erase(it);
+	if (dialogIt->second.empty()) {
+		filteredMessages.erase(dialogIt);
+	}
 }
 
 void invalidate(not_null<HistoryItem*> item) {

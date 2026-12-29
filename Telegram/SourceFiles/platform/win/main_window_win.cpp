@@ -453,6 +453,13 @@ void MainWindow::setupPreviewPasscodeLock() {
 			DWMWA_HAS_ICONIC_BITMAP,
 			&fHasIconicBitmap,
 			sizeof(fHasIconicBitmap));
+		if (!locked) {
+			_dwmThumbnail.reset();
+			_dwmPreview.reset();
+			_dwmThumbnailSize = QSize();
+			_dwmPreviewSize = QSize();
+			_dwmPreviewRadius = 0;
+		}
 	}, lifetime());
 }
 

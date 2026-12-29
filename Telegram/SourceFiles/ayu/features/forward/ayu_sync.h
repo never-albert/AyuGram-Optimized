@@ -84,7 +84,7 @@ void forwardMessagesSync(
 	Data::ForwardOptions options);
 void sendVoiceSync(
 	not_null<Main::Session*> session,
-	const QByteArray &data,
+	QByteArray &&data,
 	int64_t duration,
 	bool video,
 	Api::MessageToSend &&message);

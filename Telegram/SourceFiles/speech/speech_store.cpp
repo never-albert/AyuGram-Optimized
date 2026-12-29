@@ -982,11 +982,22 @@ void Store::load(const QString &key, FnMut<void(Owner)> done) {
 	if (!ids.model) {
 		done({});
 	} else if (i != end(_owners)) {
-		auto owner = i->second;
-		if (owner.ids != ids && !_downloads.contains(key)) {
-			startLoad(key, {});
+		auto owner = Owner{
+			.recognizer = i->second.recognizer.lock(),
+			.languageIdentifier = i->second.languageIdentifier.lock(),
+			.ids = i->second.ids,
+		};
+		if (owner.recognizer || owner.languageIdentifier) {
+			if (owner.ids != ids && !_downloads.contains(key)) {
+				startLoad(key, {});
+			}
+			done(std::move(owner));
+			return;
 		}
-		done(std::move(owner));
+		_owners.erase(i);
+		auto waiters = Waiters();
+		waiters.push_back(std::move(done));
+		startLoad(key, std::move(waiters));
 	} else {
 		auto waiters = Waiters();
 		waiters.push_back(std::move(done));
@@ -1036,7 +1047,11 @@ void Store::loaded(
 			.languageIdentifier = std::move(result.languageIdentifier),
 			.ids = ids,
 		};
-		_owners[key] = owner;
+		_owners[key] = WeakOwner{
+			.recognizer = owner.recognizer,
+			.languageIdentifier = owner.languageIdentifier,
+			.ids = owner.ids,
+		};
 		refresh = (current != ids);
 		const auto i = FindInstalled(_installed, key);
 		if (current == ids
@@ -1079,7 +1094,9 @@ void Store::refreshOwners() {
 	auto reload = std::vector<QString>();
 	for (auto i = begin(_owners); i != end(_owners);) {
 		const auto ids = installedIds(i->first);
-		if (!ids.model) {
+		if (!ids.model
+			|| (i->second.recognizer.expired()
+				&& i->second.languageIdentifier.expired())) {
 			i = _owners.erase(i);
 			continue;
 		} else if (ids != i->second.ids && !_downloads.contains(i->first)) {

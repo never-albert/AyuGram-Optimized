@@ -8,10 +8,13 @@
 
 #include "ayu/features/translator/implementations/base.h"
 
+#include <memory>
+
 #include <QtCore/QObject>
 #include <QtCore/QPointer>
 #include <QtCore/QSet>
 #include <QtCore/QString>
+#include <QtNetwork/QNetworkAccessManager>
 
 namespace Ayu::Translator {
 
@@ -30,7 +33,11 @@ public:
 private:
 	explicit MicrosoftTranslator(QObject *parent = nullptr);
 
-	QNetworkAccessManager _nam;
+	[[nodiscard]] not_null<QNetworkAccessManager*> ensureNam();
+	void releaseNamIfIdle();
+
+	std::unique_ptr<QNetworkAccessManager> _nam;
+	int _activeRequests = 0;
 
 };
 

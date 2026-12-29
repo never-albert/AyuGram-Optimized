@@ -18,7 +18,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 namespace Data {
 namespace {
 
-constexpr auto kKeepAliveTimeout = 5 * crl::time(1000);
+constexpr auto kKeepAliveTimeout = 2 * crl::time(1000);
 
 template <typename Object, typename Data>
 bool PruneDestroyedAndSet(

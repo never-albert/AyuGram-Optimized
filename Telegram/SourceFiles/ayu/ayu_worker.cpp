@@ -54,6 +54,7 @@ void RunOnce() {
 	}
 
 	const auto t = base::unixtime::now();
+	auto anyEnabled = false;
 
 	for (const auto &[index, account] : Core::App().domain().accounts()) {
 		if (account) {
@@ -67,6 +68,7 @@ void RunOnce() {
 				if (!ghost.sendOfflinePacketAfterOnline()) {
 					continue;
 				}
+				anyEnabled = true;
 
 				if (state[id] || session->user()->lastseen().isOnline(t)) {
 					session->api().request(MTPaccount_UpdateStatus(
@@ -78,6 +80,10 @@ void RunOnce() {
 				}
 			}
 		}
+	}
+
+	if (!anyEnabled) {
+		WorkerTimer().cancel();
 	}
 }
 

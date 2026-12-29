@@ -10,7 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 namespace Tgw::KeptBudget {
 
 // WHY: a card scrolled back into view shows its kept picture, not a repaint.
-inline constexpr auto kPictureLimit = int64(48) * 1024 * 1024;
+inline constexpr auto kPictureLimit = int64(24) * 1024 * 1024;
 
 class Acquisition;
 

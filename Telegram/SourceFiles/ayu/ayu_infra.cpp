@@ -7,7 +7,6 @@
 #include "ayu/ayu_infra.h"
 
 #include "ayu/data/ayu_database.h"
-#include "ayu/features/translator/ayu_translator.h"
 #include "ayu/ui/ayu_logo.h"
 #include "ayu/utils/rc_manager.h"
 #include "ayu/ayu_lang.h"
@@ -57,10 +56,6 @@ void InitRCManager() {
 	RCManager::getInstance().start();
 }
 
-void InitTranslator() {
-	Ayu::Translator::TranslateManager::init();
-}
-
 void InitIcon() {
 #ifdef Q_OS_WIN
 	AyuAssets::loadAppIco();
@@ -77,7 +72,6 @@ void init() {
 	InitIcon();
 	InitWorker();
 	InitRCManager();
-	InitTranslator();
 }
 
 } // namespace AyuInfra
