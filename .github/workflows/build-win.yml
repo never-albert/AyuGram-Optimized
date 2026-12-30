@@ -119,6 +119,8 @@ jobs:
 
       - name: Configure and build AyuGram (Debug)
         run: |
+          powershell -NoProfile -Command "Get-CimInstance Win32_OperatingSystem | Select-Object @{N='TotalRAM_GB';E={[math]::Round($_.TotalVisibleMemorySize/1MB,1)}}, @{N='FreeRAM_GB';E={[math]::Round($_.FreePhysicalMemory/1MB,1)}}, @{N='TotalVirt_GB';E={[math]::Round($_.TotalVirtualMemorySize/1MB,1)}}, @{N='FreeVirt_GB';E={[math]::Round($_.FreeVirtualMemorySize/1MB,1)}}"
+          powershell -NoProfile -Command "try { Set-CimInstance -Query 'SELECT * FROM Win32_ComputerSystem' -Property @{AutomaticManagedPagefile=$false} -ErrorAction SilentlyContinue; $pf = Get-CimInstance Win32_PageFileSetting -ErrorAction SilentlyContinue; if ($pf) { $pf | Set-CimInstance -Property @{InitialSize=16384;MaximumSize=32768} -ErrorAction SilentlyContinue } } catch {}"
           cd %TBUILD%\%REPO_NAME%\Telegram
           call configure.bat x64 ^
             -D TDESKTOP_API_ID=2040 ^
@@ -128,8 +130,8 @@ jobs:
             -D CMAKE_MSVC_DEBUG_INFORMATION_FORMAT= ^
             -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON ^
             -D DESKTOP_APP_DISABLE_CRASH_REPORTS=ON
-          set "_CL_=/MP2"
-          cmake --build ..\out --config Debug --target Telegram -- /m:1 /p:PreferredToolArchitecture=x64
+          set "_CL_=/MP1"
+          cmake --build ..\out --config Debug --target Telegram -- /m:1 /p:PreferredToolArchitecture=x64 /p:CL_MPCount=1
 
       - name: Collect artifacts
         shell: pwsh

@@ -1196,7 +1196,7 @@ void ChatBackground::keepApplied(const Object &object, bool write) {
 		}
 	}
 	_originalForRevert = QImage();
-	_paperForRevert = Data::WallPaper();
+	_paperForRevert = Data::details::UninitializedWallPaper();
 	_updates.fire({ BackgroundUpdate::Type::ApplyingTheme, tile() });
 }
 
