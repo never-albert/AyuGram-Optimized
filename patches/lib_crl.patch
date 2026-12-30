@@ -1,0 +1,37 @@
+diff --git a/crl/winapi/crl_winapi_async.cpp b/crl/winapi/crl_winapi_async.cpp
+index 70b0b17..cfae3ff 100644
+--- a/crl/winapi/crl_winapi_async.cpp
++++ b/crl/winapi/crl_winapi_async.cpp
+@@ -8,11 +8,32 @@
+ 
+ #ifdef CRL_USE_WINAPI
+ 
++#include <algorithm>
+ #include <concrt.h>
++#include <mutex>
++#include <thread>
+ 
+ namespace crl::details {
+ 
+ void async_plain(void (*callable)(void*), void *argument) {
++	static std::once_flag PolicyInit;
++	std::call_once(PolicyInit, [] {
++		const auto cores = std::thread::hardware_concurrency();
++		const auto maxThreads = std::clamp<unsigned int>(
++			cores ? (cores / 2) : 4,
++			2,
++			6);
++		try {
++			Concurrency::Scheduler::SetDefaultSchedulerPolicy(
++				Concurrency::SchedulerPolicy(
++					2,
++					Concurrency::MinConcurrency,
++					1,
++					Concurrency::MaxConcurrency,
++					maxThreads));
++		} catch (...) {
++		}
++	});
+ 	Concurrency::CurrentScheduler::ScheduleTask(callable, argument);
+ }
+ 

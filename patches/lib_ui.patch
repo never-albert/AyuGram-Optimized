@@ -1,0 +1,228 @@
+diff --git a/ui/emoji_config.cpp b/ui/emoji_config.cpp
+index 116a850..a26075f 100644
+--- a/ui/emoji_config.cpp
++++ b/ui/emoji_config.cpp
+@@ -318,51 +318,21 @@ QImage LoadFromFile(int id, int size, int index) {
+ 	return result;
+ }
+ 
+-std::vector<QImage> LoadSprites(int id) {
++QImage LoadSingleSprite(int id, int index) {
+ 	Expects(IsValidSetId(id));
+ 	Expects(SpritesCount > 0);
++	Expects(index >= 0 && index < SpritesCount);
+ 
+-	auto result = std::vector<QImage>();
+ 	const auto folder = (id != 0)
+ 		? internal::SetDataPath(id) + '/'
+ 		: QStringLiteral(":/gui/emoji/");
+-	const auto base = folder + "emoji_";
+-	return ranges::views::ints(
+-		0,
+-		SpritesCount
+-	) | ranges::views::transform([&](int index) {
+-		return base + QString::number(index + 1) + ".webp";
+-	}) | ranges::views::transform([](const QString &path) {
+-		return QImage(path, "WEBP").convertToFormat(
+-			QImage::Format_ARGB32_Premultiplied);
+-	}) | ranges::to_vector;
+-}
+-
+-std::vector<QImage> LoadAndValidateSprites(int id) {
+-	Expects(IsValidSetId(id));
+-	Expects(SpritesCount > 0);
+-
+-	const auto config = ValidateConfig(id);
+-	if (config != ConfigResult::Good) {
+-		return {};
+-	}
+-	auto result = LoadSprites(id);
+-	const auto sizes = ranges::views::ints(
+-		0,
+-		SpritesCount
+-	) | ranges::views::transform([](int index) {
+-		return QSize(
+-			kImagesPerRow * kUniversalSize,
+-			RowsCount(index) * kUniversalSize);
+-	});
+-	const auto good = ranges::views::zip_with(
+-		[](const QImage &data, QSize size) { return data.size() == size; },
+-		result,
+-		sizes);
+-	if (ranges::find(good, false) != end(good)) {
+-		return {};
+-	}
+-	return result;
++	const auto path = folder + "emoji_" + QString::number(index + 1) + ".webp";
++	auto image = QImage(path, "WEBP").convertToFormat(
++		QImage::Format_ARGB32_Premultiplied);
++	const auto expected = QSize(
++		kImagesPerRow * kUniversalSize,
++		RowsCount(index) * kUniversalSize);
++	return (image.size() == expected) ? image : QImage();
+ }
+ 
+ [[nodiscard]] bool UniversalInUse() {
+@@ -415,15 +385,51 @@ int UniversalImages::id() const {
+ bool UniversalImages::ensureLoaded() {
+ 	Expects(SpritesCount > 0);
+ 
+-	if (!_sprites.empty()) {
++	if (_sprites.size() == SpritesCount
++		&& ranges::none_of(_sprites, &QImage::isNull)) {
+ 		return true;
+ 	}
+-	_sprites = LoadAndValidateSprites(_id);
+-	return !_sprites.empty();
++	if (ValidateConfig(_id) != ConfigResult::Good) {
++		_sprites.clear();
++		return false;
++	}
++	if (_sprites.size() != SpritesCount) {
++		_sprites.resize(SpritesCount);
++	}
++	for (auto i = 0; i != SpritesCount; ++i) {
++		if (_sprites[i].isNull()) {
++			_sprites[i] = LoadSingleSprite(_id, i);
++			if (_sprites[i].isNull()) {
++				_sprites.clear();
++				return false;
++			}
++		}
++	}
++	return true;
++}
++
++bool UniversalImages::ensureSpriteLoaded(int index) {
++	Expects(SpritesCount > 0);
++
++	if (index < 0 || index >= SpritesCount) {
++		return false;
++	}
++	if (index < int(_sprites.size()) && !_sprites[index].isNull()) {
++		return true;
++	}
++	if (ValidateConfig(_id) != ConfigResult::Good) {
++		return false;
++	}
++	if (_sprites.size() != SpritesCount) {
++		_sprites.resize(SpritesCount);
++	}
++	_sprites[index] = LoadSingleSprite(_id, index);
++	return !_sprites[index].isNull();
+ }
+ 
+ void UniversalImages::clear() {
+ 	_sprites.clear();
++	_sprites.shrink_to_fit();
+ }
+ 
+ void UniversalImages::draw(
+@@ -433,6 +439,7 @@ void UniversalImages::draw(
+ 		int x,
+ 		int y) const {
+ 	Expects(emoji->sprite() < _sprites.size());
++	Expects(!_sprites[emoji->sprite()].isNull());
+ 
+ 	const auto large = kUniversalSize;
+ 	const auto &original = _sprites[emoji->sprite()];
+diff --git a/ui/emoji_config.h b/ui/emoji_config.h
+index b8892a5..e860383 100644
+--- a/ui/emoji_config.h
++++ b/ui/emoji_config.h
+@@ -163,6 +163,7 @@ public:
+ 
+ 	int id() const;
+ 	bool ensureLoaded();
++	bool ensureSpriteLoaded(int index);
+ 	void clear();
+ 
+ 	void draw(QPainter &p, EmojiPtr emoji, int size, int x, int y) const;
+diff --git a/ui/gl/gl_image.cpp b/ui/gl/gl_image.cpp
+index 4f73545..5e8ce24 100644
+--- a/ui/gl/gl_image.cpp
++++ b/ui/gl/gl_image.cpp
+@@ -131,7 +131,9 @@ void Image::bind(QOpenGLFunctions &f) {
+ }
+ 
+ void Image::destroy(QOpenGLFunctions *f) {
+-	invalidate();
++	_image = QImage();
++	_storage = QImage();
++	_subimage = QSize();
+ 	_textures.destroy(f);
+ 	_cacheKey = 0;
+ 	_textureSize = QSize();
+diff --git a/ui/rhi/rhi_image.cpp b/ui/rhi/rhi_image.cpp
+index 9f53427..524f73c 100644
+--- a/ui/rhi/rhi_image.cpp
++++ b/ui/rhi/rhi_image.cpp
+@@ -96,7 +96,9 @@ void Image::upload(QRhi *rhi, QRhiResourceUpdateBatch *rub) {
+ }
+ 
+ void Image::destroy() {
+-	invalidate();
++	_image = QImage();
++	_storage = QImage();
++	_subimage = QSize();
+ 	delete _sampler;
+ 	_sampler = nullptr;
+ 	delete _texture;
+@@ -118,7 +120,9 @@ void Image::upload(QRhi *, QRhiResourceUpdateBatch *) {
+ }
+ 
+ void Image::destroy() {
+-	invalidate();
++	_image = QImage();
++	_storage = QImage();
++	_subimage = QSize();
+ 	_cacheKey = 0;
+ 	_textureSize = QSize();
+ }
+diff --git a/ui/style/style_core_icon.cpp b/ui/style/style_core_icon.cpp
+index c1792da..bc26bc3 100644
+--- a/ui/style/style_core_icon.cpp
++++ b/ui/style/style_core_icon.cpp
+@@ -179,6 +179,7 @@ MonoIcon::MonoIcon(const IconMask *mask, Color color, QMargins padding)
+ 
+ void MonoIcon::reset() const {
+ 	_pixmap = QPixmap();
++	_colorizedImage = QImage();
+ 	_size = QSize();
+ }
+ 
+diff --git a/ui/text/custom_emoji_instance.cpp b/ui/text/custom_emoji_instance.cpp
+index 256b889..2da419a 100644
+--- a/ui/text/custom_emoji_instance.cpp
++++ b/ui/text/custom_emoji_instance.cpp
+@@ -373,6 +373,8 @@ void Cache::finish() {
+ 			dst += dstPerLine;
+ 		}
+ 	}
++	_images.clear();
++	_images.shrink_to_fit();
+ }
+ 
+ PaintFrameResult Cache::paintCurrentFrame(
+@@ -500,7 +502,7 @@ void Renderer::frameReady(
+ 	}
+ 	if (const auto count = generator->count()) {
+ 		if (!_cache.frames()) {
+-			_cache.reserve(std::max(count, kMaxFrames));
++			_cache.reserve(std::min(count, kMaxFrames));
+ 		}
+ 	}
+ 	const auto current = _cache.currentFrame();
+diff --git a/ui/text/text.cpp b/ui/text/text.cpp
+index 7db1a96..62899b1 100644
+--- a/ui/text/text.cpp
++++ b/ui/text/text.cpp
+@@ -34,7 +34,7 @@ const QString kQBullet = QString::fromUtf8("\xE2\x80\xA2");
+ namespace Ui::Text {
+ namespace {
+ 
+-constexpr auto kDefaultSpoilerCacheCapacity = 24;
++constexpr auto kDefaultSpoilerCacheCapacity = 4;
+ 
+ // A number no other text carries, for whatever keeps a result of laying one
+ // out to tell whether that result is of the text it is looking at.

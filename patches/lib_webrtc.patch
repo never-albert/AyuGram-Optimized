@@ -1,0 +1,92 @@
+diff --git a/webrtc/webrtc_environment.cpp b/webrtc/webrtc_environment.cpp
+index c77130e..3486678 100644
+--- a/webrtc/webrtc_environment.cpp
++++ b/webrtc/webrtc_environment.cpp
+@@ -45,10 +45,10 @@ Environment::Environment()
+ , _devices{
+ 	resolveDevices(DeviceType::Playback),
+ 	resolveDevices(DeviceType::Capture),
+-	resolveDevices(DeviceType::Camera),
++	Devices{},
+ } {
+ 	using Type = DeviceType;
+-	for (const auto type : { Type::Playback, Type::Capture, Type::Camera }) {
++	for (const auto type : { Type::Playback, Type::Capture }) {
+ 		if (synced(type)) {
+ 			logState(type, LogType::Initial);
+ 		} else {
+@@ -57,6 +57,22 @@ Environment::Environment()
+ 	}
+ }
+ 
++void Environment::ensureInitialized(DeviceType type) const {
++	if (type != DeviceType::Camera || _cameraInitialized) {
++		return;
++	}
++	_cameraInitialized = true;
++	auto &devices = _devices[TypeToIndex(type)];
++	devices.defaultId = _platform->defaultId(type);
++	devices.list = _platform->devices(type);
++	devices.refreshFullListOnChange = _platform->refreshFullListOnChange(type);
++	if (synced(type)) {
++		const_cast<Environment*>(this)->logState(type, LogType::Initial);
++	} else {
++		const_cast<Environment*>(this)->logSyncError(type);
++	}
++}
++
+ Environment::~Environment() = default;
+ 
+ int Environment::TypeToIndex(DeviceType type) {
+@@ -75,11 +91,13 @@ Environment::Devices Environment::resolveDevices(DeviceType type) const {
+ }
+ 
+ QString Environment::defaultId(DeviceType type) const {
++	ensureInitialized(type);
+ 	validateDefaultId(type);
+ 	return _devices[TypeToIndex(type)].defaultId;
+ }
+ 
+ std::vector<DeviceInfo> Environment::devices(DeviceType type) const {
++	ensureInitialized(type);
+ 	validateDevices(type);
+ 	return _devices[TypeToIndex(type)].list;
+ }
+@@ -105,6 +123,7 @@ rpl::producer<DeviceChange> Environment::defaultChanges(
+ 
+ rpl::producer<std::vector<DeviceInfo>> Environment::devicesValue(
+ 		DeviceType type) const {
++	ensureInitialized(type);
+ 	validateDevices(type);
+ 
+ 	const auto devices = &_devices[TypeToIndex(type)];
+@@ -118,6 +137,7 @@ rpl::producer<std::vector<DeviceInfo>> Environment::devicesValue(
+ }
+ 
+ void Environment::forceRefresh(DeviceType type) {
++	ensureInitialized(type);
+ 	auto &devices = _devices[TypeToIndex(type)];
+ 	devices.defaultChangeFrom = std::exchange(
+ 		devices.defaultId,
+diff --git a/webrtc/webrtc_environment.h b/webrtc/webrtc_environment.h
+index 00aa184..4334202 100644
+--- a/webrtc/webrtc_environment.h
++++ b/webrtc/webrtc_environment.h
+@@ -103,6 +103,7 @@ private:
+ 	[[nodiscard]] static int TypeToIndex(DeviceType type);
+ 
+ 	[[nodiscard]] Devices resolveDevices(DeviceType type) const;
++	void ensureInitialized(DeviceType type) const;
+ 	[[nodiscard]] bool synced(DeviceType type) const;
+ 	void validateAfterDefaultChange(DeviceType type);
+ 	void validateAfterListChange(DeviceType type);
+@@ -125,7 +126,8 @@ private:
+ 
+ 	const std::unique_ptr<Platform::Environment> _platform;
+ 
+-	std::array<Devices, kTypeCount> _devices;
++	mutable std::array<Devices, kTypeCount> _devices;
++	mutable bool _cameraInitialized = false;
+ 	rpl::variable<RecordAvailability> _recordAvailability;
+ 	bool _recordAvailabilityRefreshing = false;
+ 	bool _recordAvailabilityRefreshPending = false;

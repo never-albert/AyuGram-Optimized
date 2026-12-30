@@ -1,0 +1,14 @@
+diff --git a/spellcheck/platform/win/spellcheck_win.cpp b/spellcheck/platform/win/spellcheck_win.cpp
+index bcfa4ee..6fd870f 100644
+--- a/spellcheck/platform/win/spellcheck_win.cpp
++++ b/spellcheck/platform/win/spellcheck_win.cpp
+@@ -378,9 +378,6 @@ ComThread &SpellCheckerThread() {
+ } // namespace
+ 
+ void Init() {
+-	if (IsSystemSpellchecker()) {
+-		SpellCheckerThread();
+-	}
+ }
+ 
+ bool IsSystemSpellchecker() {

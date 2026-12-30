@@ -23,13 +23,10 @@ void EmojiImageLoader::init(
 	Expects(images != nullptr);
 
 	_images = std::move(images);
-	if (largeEnabled) {
-		_images->ensureLoaded();
-	}
 }
 
 QImage EmojiImageLoader::prepare(EmojiPtr emoji) const {
-	const auto loaded = _images->ensureLoaded();
+	const auto loaded = _images->ensureSpriteLoaded(emoji->sprite());
 	const auto factor = style::DevicePixelRatio();
 	const auto side = st::largeEmojiSize + 2 * st::largeEmojiOutline;
 	auto tinted = QImage(
@@ -87,7 +84,7 @@ QImage EmojiImageLoader::prepare(EmojiPtr emoji) const {
 }
 
 QImage EmojiImageLoader::prepareWithoutOutline(EmojiPtr emoji) const {
-	if (!_images->ensureLoaded()) {
+	if (!_images->ensureSpriteLoaded(emoji->sprite())) {
 		return QImage();
 	}
 	const auto factor = style::DevicePixelRatio();

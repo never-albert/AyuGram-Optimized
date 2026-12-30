@@ -26,12 +26,17 @@ RowsByLetter IndexedList::addToEnd(Key key) {
 	}
 
 	auto result = RowsByLetter{ _list.addToEnd(key) };
-	for (const auto &ch : key.entry()->chatListFirstLetters()) {
-		auto j = _index.find(ch);
-		if (j == _index.cend()) {
-			j = _index.emplace(ch, _sortMode, _filterId).first;
+	if (_indexBuilt) {
+		for (const auto &ch : key.entry()->chatListFirstLetters()) {
+			auto j = _index.find(ch);
+			if (j == _index.cend()) {
+				j = _index.emplace(ch, _sortMode, _filterId).first;
+				if (_frozen) {
+					j->second.freeze();
+				}
+			}
+			j->second.addToEnd(key);
 		}
-		result.letters.emplace(ch, j->second.addToEnd(key));
 	}
 	++_dateVersion;
 	return result;
@@ -43,12 +48,17 @@ Row *IndexedList::addByName(Key key) {
 	}
 
 	const auto result = _list.addByName(key);
-	for (const auto &ch : key.entry()->chatListFirstLetters()) {
-		auto j = _index.find(ch);
-		if (j == _index.cend()) {
-			j = _index.emplace(ch, _sortMode, _filterId).first;
+	if (_indexBuilt) {
+		for (const auto &ch : key.entry()->chatListFirstLetters()) {
+			auto j = _index.find(ch);
+			if (j == _index.cend()) {
+				j = _index.emplace(ch, _sortMode, _filterId).first;
+				if (_frozen) {
+					j->second.freeze();
+				}
+			}
+			j->second.addByName(key);
 		}
-		j->second.addByName(key);
 	}
 	return result;
 }
@@ -127,7 +137,7 @@ void IndexedList::adjustByName(
 	Expects(_sortMode == SortMode::Name);
 
 	const auto mainRow = _list.adjustByName(key);
-	if (!mainRow) return;
+	if (!mainRow || !_indexBuilt) return;
 
 	auto toRemove = oldLetters;
 	auto toAdd = base::flat_set<QChar>();
@@ -152,6 +162,9 @@ void IndexedList::adjustByName(
 			auto j = _index.find(ch);
 			if (j == _index.cend()) {
 				j = _index.emplace(ch, _sortMode, _filterId).first;
+				if (_frozen) {
+					j->second.freeze();
+				}
 			}
 			j->second.addByName(key);
 		}
@@ -164,6 +177,10 @@ void IndexedList::adjustNames(
 		const base::flat_set<QChar> &oldLetters) {
 	auto mainRow = _list.getRow(key);
 	if (!mainRow) return;
+	if (!_indexBuilt) {
+		++_dateVersion;
+		return;
+	}
 
 	const auto entry = key.entry();
 	auto toRemove = oldLetters;
@@ -188,16 +205,17 @@ void IndexedList::adjustNames(
 		auto j = _index.find(ch);
 		if (j == _index.cend()) {
 			j = _index.emplace(ch, _sortMode, _filterId).first;
+			if (_frozen) {
+				j->second.freeze();
+			}
 		}
-		auto row = j->second.addToEnd(key);
-		if (_sortMode == SortMode::Date) {
-			entry->addChatListEntryByLetter(filterId, ch, row);
-		}
+		j->second.addToEnd(key);
 	}
 	++_dateVersion;
 }
 
 void IndexedList::freeze() {
+	_frozen = true;
 	_list.freeze();
 	for (auto &[ch, list] : _index) {
 		list.freeze();
@@ -205,6 +223,7 @@ void IndexedList::freeze() {
 }
 
 void IndexedList::unfreeze() {
+	_frozen = false;
 	_list.unfreeze();
 	for (auto &[ch, list] : _index) {
 		list.unfreeze();
@@ -212,7 +231,7 @@ void IndexedList::unfreeze() {
 }
 
 void IndexedList::remove(Key key, Row *replacedBy) {
-	if (_list.remove(key, replacedBy)) {
+	if (_list.remove(key, replacedBy) && _indexBuilt) {
 		for (const auto &ch : key.entry()->chatListFirstLetters()) {
 			if (const auto it = _index.find(ch); it != _index.cend()) {
 				it->second.remove(key, replacedBy);
@@ -224,9 +243,35 @@ void IndexedList::remove(Key key, Row *replacedBy) {
 void IndexedList::clear() {
 	_list.clear();
 	_index.clear();
+	_indexBuilt = false;
+}
+
+void IndexedList::ensureIndexBuilt() const {
+	if (_indexBuilt) {
+		return;
+	}
+	_indexBuilt = true;
+	for (const auto &row : _list) {
+		const auto key = row->key();
+		for (const auto &ch : key.entry()->chatListFirstLetters()) {
+			auto j = _index.find(ch);
+			if (j == _index.cend()) {
+				j = _index.emplace(ch, _sortMode, _filterId).first;
+				if (_frozen) {
+					j->second.freeze();
+				}
+			}
+			if (_sortMode == SortMode::Name) {
+				j->second.addByName(key);
+			} else {
+				j->second.addToEnd(key);
+			}
+		}
+	}
 }
 
 const List *IndexedList::filtered(QChar ch) const {
+	ensureIndexBuilt();
 	const auto i = _index.find(ch);
 	if (i == _index.end()) {
 		return nullptr;

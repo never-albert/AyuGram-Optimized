@@ -1072,7 +1072,9 @@ void DocumentData::finishLoad() {
 	setLocation(Core::FileLocation(_loader->fileName()));
 	setGoodThumbnailDataReady();
 	if (const auto media = activeMediaView()) {
-		media->setBytes(_loader->bytes());
+		if (_loader->fileName().isEmpty()) {
+			media->setBytes(_loader->bytes());
+		}
 		media->checkStickerLarge(_loader.get());
 	}
 }

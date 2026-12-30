@@ -82,6 +82,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/themes/window_theme.h"
 #include "ui/widgets/tooltip.h"
 #include "ui/gl/gl_detection.h"
+#include "ui/text/text.h"
 #include "ui/text/text_options.h"
 #include "ui/effects/spoiler_mess.h"
 #include "ui/cached_round_corners.h"
@@ -176,6 +177,7 @@ const char kOptionSkipUrlSchemeRegister[] = "skip-url-scheme-register";
 struct Application::Private {
 	base::Timer quitTimer;
 	base::Timer memoryTrimTimer;
+	rpl::event_stream<Media::View::ShownMediaState> mediaViewShownChanges;
 	UiIntegration uiIntegration;
 	Settings settings;
 	std::unique_ptr<ProxyRotationManager> proxyRotation;
@@ -212,6 +214,8 @@ Application::Application()
 	QPixmapCache::setCacheLimit(4096);
 	_private->memoryTrimTimer.setCallback([=] {
 		QPixmapCache::clear();
+		Ui::Text::DefaultSpoilerCache()->reset();
+		clearEmojiSourceImages();
 		AyuDatabase::shrinkMemory();
 #ifdef Q_OS_WIN
 		_heapmin();
@@ -394,7 +398,6 @@ void Application::run() {
 	Ui::InitTextOptions();
 	Ui::StartCachedCorners();
 	Ui::Emoji::Init();
-	Ui::PreloadTextSpoilerMask(_lifetime);
 	startShortcuts();
 	startEmojiImageLoader();
 	startSystemDarkModeViewer();
@@ -493,8 +496,6 @@ void Application::run() {
 
 	_lastActivePrimaryWindow->firstShow();
 
-	startMediaView();
-
 	DEBUG_LOG(("Application Info: showing."));
 	_lastActivePrimaryWindow->finishFirstShow();
 
@@ -515,8 +516,13 @@ void Application::run() {
 
 	_openInMediaViewRequests.events(
 	) | rpl::on_next([=](Media::View::OpenRequest &&request) {
-		if (_mediaView && !passcodeLocked()) {
-			_mediaView->show(std::move(request));
+		if (!passcodeLocked()) {
+			if (!_mediaView) {
+				startMediaView();
+			}
+			if (_mediaView) {
+				_mediaView->show(std::move(request));
+			}
 		}
 	}, _lifetime);
 	{
@@ -660,26 +666,30 @@ void Application::processCreatedWindow(
 }
 
 void Application::startMediaView() {
-#ifdef Q_OS_MACOS
-	// On macOS we create some windows async, otherwise they're
-	// added to the Dock Menu as a visible window and are removed
-	// only after first show and then hide.
-	InvokeQueued(this, [=] {
+	if (_mediaView) {
+		return;
+	}
+	const auto init = [=] {
 		_mediaView = std::make_unique<Media::View::OverlayWidget>();
 		_mediaView->setSystemMediaControls(_mediaControlsManager.get());
-	});
-#elif defined Q_OS_WIN // Q_OS_MACOS || Q_OS_WIN
+		_mediaView->shownMediaChanges(
+		) | rpl::start_to_stream(_private->mediaViewShownChanges, _lifetime);
+	};
+#ifdef Q_OS_WIN
 	// On Windows we needed such hack for the main window, otherwise
 	// somewhere inside the media viewer creating code its geometry
 	// was broken / lost to some invalid values.
-	const auto current = _lastActivePrimaryWindow->widget()->geometry();
-	_mediaView = std::make_unique<Media::View::OverlayWidget>();
-	_mediaView->setSystemMediaControls(_mediaControlsManager.get());
-	_lastActivePrimaryWindow->widget()->Ui::RpWidget::setGeometry(current);
-#else
-	_mediaView = std::make_unique<Media::View::OverlayWidget>();
-	_mediaView->setSystemMediaControls(_mediaControlsManager.get());
-#endif // Q_OS_MACOS || Q_OS_WIN
+	const auto primary = _lastActivePrimaryWindow;
+	const auto current = primary
+		? primary->widget()->geometry()
+		: QRect();
+	init();
+	if (primary) {
+		primary->widget()->Ui::RpWidget::setGeometry(current);
+	}
+#else // Q_OS_WIN
+	init();
+#endif // Q_OS_WIN
 }
 
 void Application::startTray() {
@@ -744,9 +754,6 @@ void Application::activate() {
 auto Application::prepareEmojiSourceImages()
 -> std::shared_ptr<Ui::Emoji::UniversalImages> {
 	const auto &images = Ui::Emoji::SourceImages();
-	if (settings().largeEmoji()) {
-		return images;
-	}
 	Ui::Emoji::ClearSourceImages(images);
 	return std::make_shared<Ui::Emoji::UniversalImages>(images->id());
 }
@@ -785,10 +792,7 @@ Media::View::ShownMediaState Application::mediaViewShown() const {
 
 auto Application::mediaViewShownChanges() const
 -> rpl::producer<Media::View::ShownMediaState> {
-	if (!_mediaView) {
-		return rpl::never<Media::View::ShownMediaState>();
-	}
-	return _mediaView->shownMediaChanges();
+	return _private->mediaViewShownChanges.events();
 }
 
 bool Application::eventFilter(QObject *object, QEvent *e) {

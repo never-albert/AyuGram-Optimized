@@ -112,9 +112,13 @@ void PhotoMedia::set(
 	}
 	_images[index] = PhotoImage{
 		.data = std::make_unique<Image>(std::move(image)),
-		.bytes = std::move(bytes),
+		.bytes = (goodFor >= PhotoSize::Large) ? std::move(bytes) : QByteArray(),
 		.goodFor = goodFor,
 	};
+	if (goodFor >= PhotoSize::Large) {
+		_images[PhotoSizeIndex(PhotoSize::Small)].bytes.clear();
+		_images[PhotoSizeIndex(PhotoSize::Thumbnail)].bytes.clear();
+	}
 	_owner->session().notifyDownloaderTaskFinished();
 }
 

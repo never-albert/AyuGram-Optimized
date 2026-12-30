@@ -86,6 +86,7 @@ public:
 	[[nodiscard]] iterator findByY(int y) { return all().findByY(y); }
 
 private:
+	void ensureIndexBuilt() const;
 	void adjustByName(
 		Key key,
 		const base::flat_set<QChar> &oldChars);
@@ -97,6 +98,8 @@ private:
 	SortMode _sortMode = SortMode();
 	FilterId _filterId = 0;
 	uint64 _dateVersion = 1;
+	bool _frozen = false;
+	mutable bool _indexBuilt = false;
 	List _list, _empty;
 	mutable base::flat_map<QChar, List> _index;
 

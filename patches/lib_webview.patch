@@ -1,0 +1,32 @@
+diff --git a/webview/platform/win/webview_windows_edge_chromium.cpp b/webview/platform/win/webview_windows_edge_chromium.cpp
+index 17bc509..902509e 100644
+--- a/webview/platform/win/webview_windows_edge_chromium.cpp
++++ b/webview/platform/win/webview_windows_edge_chromium.cpp
+@@ -1300,11 +1300,15 @@ void Instance::start(Config &&config) {
+ 	// File choosers in panels under 400x300: WebView2Feedback issue 5797.
+ 	options->put_AdditionalBrowserArguments(config.restrictedOrigin.empty()
+ 		? L"--disable-features=ElasticOverscroll,AutofillAiWalletPrivatePasses,"
+-			L"FileChooserMinWindowSize"
++			L"FileChooserMinWindowSize "
++			L"--disk-cache-size=33554432 "
++			L"--media-cache-size=16777216"
+ 		: L"--disable-features=ElasticOverscroll,AutofillAiWalletPrivatePasses,"
+ 			L"FileChooserMinWindowSize,msSmartScreenProtection "
+ 			L"--force-webrtc-ip-handling-policy=disable_non_proxied_udp "
+-			L"--mute-audio");
++			L"--mute-audio "
++			L"--disk-cache-size=33554432 "
++			L"--media-cache-size=16777216");
+ 	if (_hidden && !config.restrictedOrigin.empty()) {
+ 		_keepActiveTimer.callEach(kKeepActiveInterval);
+ 	}
+@@ -1599,6 +1603,9 @@ bool Supported() {
+ 	const auto result = GetAvailableCoreWebView2BrowserVersionString(
+ 		nullptr,
+ 		&version);
++	if (version) {
++		CoTaskMemFree(version);
++	}
+ 	return (result == S_OK);
+ }
+ 

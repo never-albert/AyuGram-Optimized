@@ -739,10 +739,6 @@ void Start(not_null<Main::Session*> session) {
 				: std::vector<int>());
 	};
 
-	const auto guard = gsl::finally([=] {
-		onEnabled(settings->spellcheckerEnabled());
-	});
-
 	// The custom dictionary of user-added words is stored here on every
 	// platform, including those using the system spellchecker, so the
 	// working dir must be set before the early return below.
@@ -754,8 +750,22 @@ void Start(not_null<Main::Session*> session) {
 		| rpl::take(1)
 		| rpl::on_next(AddExceptions, lifetime);
 
+		if (settings->spellcheckerEnabled()) {
+			onEnabled(true);
+		} else {
+			settings->spellcheckerEnabledChanges(
+			) | rpl::filter([](bool enabled) {
+				return enabled;
+			}) | rpl::take(1) | rpl::on_next([=](bool) {
+				onEnabled(true);
+			}, lifetime);
+		}
 		return;
 	}
+
+	const auto guard = gsl::finally([=] {
+		onEnabled(settings->spellcheckerEnabled());
+	});
 
 	Spellchecker::SupportedScriptsChanged(
 	) | rpl::on_next(AddExceptions, lifetime);

@@ -47,6 +47,18 @@ jobs:
           submodules: recursive
           path: ${{ env.TBUILD }}\${{ env.REPO_NAME }}
 
+      - name: Apply submodule patches
+        shell: bash
+        run: |
+          set -e
+          REPO="$TBUILD/$REPO_NAME"
+          for patch in "$REPO"/patches/*.patch; do
+            [ -f "$patch" ] || continue
+            submod="$(basename "$patch" .patch)"
+            echo "Applying $patch to Telegram/$submod"
+            git -C "$REPO/Telegram/$submod" apply --ignore-space-change --ignore-whitespace "$patch"
+          done
+
       - name: Compute cache key and setup
         shell: bash
         run: |

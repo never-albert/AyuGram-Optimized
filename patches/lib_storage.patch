@@ -1,0 +1,15 @@
+diff --git a/storage/cache/storage_cache_types.h b/storage/cache/storage_cache_types.h
+index 616130e..bf4fb22 100644
+--- a/storage/cache/storage_cache_types.h
++++ b/storage/cache/storage_cache_types.h
+@@ -71,8 +71,8 @@ constexpr auto kBundledRecordsLimit
+ constexpr auto kDataSizeLimit = size_type(1) << (EntrySize().size() * 8);
+ 
+ struct Settings {
+-	size_type maxBundledRecords = 16 * 1024;
+-	size_type readBlockSize = 8 * 1024 * 1024;
++	size_type maxBundledRecords = 4 * 1024;
++	size_type readBlockSize = 2 * 1024 * 1024;
+ 	size_type maxDataSize = (kDataSizeLimit - 1);
+ 	crl::time writeBundleDelay = 15 * 60 * crl::time(1000);
+ 	size_type staleRemoveChunk = 256;
