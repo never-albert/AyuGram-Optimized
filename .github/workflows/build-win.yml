@@ -128,7 +128,8 @@ jobs:
             -D CMAKE_MSVC_DEBUG_INFORMATION_FORMAT= ^
             -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON ^
             -D DESKTOP_APP_DISABLE_CRASH_REPORTS=ON
-          cmake --build ..\out --config Debug --target Telegram --parallel
+          set "_CL_=/MP2"
+          cmake --build ..\out --config Debug --target Telegram -- /m:1 /p:PreferredToolArchitecture=x64
 
       - name: Collect artifacts
         shell: pwsh
