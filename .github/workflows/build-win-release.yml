@@ -24,7 +24,7 @@ jobs:
           Get-Service docker -ErrorAction SilentlyContinue | Stop-Service -ErrorAction SilentlyContinue
           wsl --shutdown 2> $null
           Remove-Item "C:\Android\android-sdk", "C:\Program Files\dotnet", "C:\Miniconda", "C:\msys64", "$env:USERPROFILE\.cargo", "$env:USERPROFILE\.rustup", "$env:LOCALAPPDATA\Docker", "C:\ProgramData\DockerDesktop", "C:\Program Files\PostgreSQL", "C:\PostgreSQL", "C:\Program Files\MongoDB", "C:\Program Files\MySQL" -Recurse -Force -ErrorAction SilentlyContinue
-          Remove-Item "C:\ghcup", "C:\cabal", "C:\Program Files\LLVM", "C:\vcpkg", "C:\tools\kotlinc", "C:\tools\php", "C:\tools\Apache24", "C:\tools\nginx-*", "C:\selenium", "C:\SeleniumWebDrivers", "C:\Program Files\R", "C:\Program Files (x86)\R", "C:\rtools*", "C:\Program Files\Google\Chrome*", "C:\Program Files (x86)\Google\Chrome*", "C:\Program Files\Mozilla Firefox*", "C:\ProgramData\Package Cache" -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item "C:\ghcup", "C:\cabal", "C:\Program Files\LLVM", "C:\vcpkg", "C:\tools\kotlinc", "C:\tools\php", "C:\tools\Apache24", "C:\tools\nginx-*", "C:\selenium", "C:\SeleniumWebDrivers", "C:\Program Files\R", "C:\Program Files (x86)\R", "C:\rtools*", "C:\Program Files\Google\Chrome*", "C:\Program Files (x86)\Google\Chrome*", "C:\Program Files\Mozilla Firefox*", "C:\ProgramData\Package Cache", "C:\Strawberry", "C:\ProgramData\chocolatey", "C:\Program Files (x86)\Android", "C:\Program Files\Microsoft SQL Server", "C:\Program Files (x86)\Microsoft SQL Server", "C:\Program Files\Java" -Recurse -Force -ErrorAction SilentlyContinue
           Get-ChildItem "C:\ProgramData\Microsoft\VisualStudio\Packages" -Exclude _Instances -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
           Remove-Item C:\hostedtoolcache\windows\Go*, C:\hostedtoolcache\windows\Ruby*, C:\hostedtoolcache\windows\PyPy*, C:\hostedtoolcache\windows\Java_*, C:\hostedtoolcache\windows\NuGet* -Recurse -Force -ErrorAction SilentlyContinue
           Write-Host ('{0:N1} GB -> {1:N1} GB free' -f $before, ((Get-PSDrive C).Free / 1GB))
@@ -130,10 +130,19 @@ jobs:
           path: ${{ env.LibrariesPath }}
           key: ${{ runner.OS }}-x64-libs-release-${{ env.CACHE_KEY }}
 
+      - name: Free disk space before Release build
+        shell: pwsh
+        run: |
+          $before = (Get-PSDrive C).Free / 1GB
+          $libs = $env:LibrariesPath
+          Get-ChildItem $libs -Recurse -Filter "*.pdb" -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+          Get-ChildItem $libs -Recurse -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -in @('Debug', 'Debug_x64', '.git') } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+          Get-ChildItem "$libs\local\Qt-*" -Recurse -Filter "*d.lib" -File -ErrorAction SilentlyContinue | Where-Object { Test-Path ($_.FullName -replace 'd\.lib$', '.lib') } | Remove-Item -Force -ErrorAction SilentlyContinue
+          Write-Host ('Disk C free: {0:N1} GB -> {1:N1} GB' -f $before, ((Get-PSDrive C).Free / 1GB))
+
       - name: Configure and build AyuGram (Release)
         run: |
           powershell -NoProfile -Command "Get-CimInstance Win32_OperatingSystem | Select-Object @{N='TotalRAM_GB';E={[math]::Round($_.TotalVisibleMemorySize/1MB,1)}}, @{N='FreeRAM_GB';E={[math]::Round($_.FreePhysicalMemory/1MB,1)}}, @{N='TotalVirt_GB';E={[math]::Round($_.TotalVirtualMemorySize/1MB,1)}}, @{N='FreeVirt_GB';E={[math]::Round($_.FreeVirtualMemorySize/1MB,1)}}"
-          powershell -NoProfile -Command "try { Set-CimInstance -Query 'SELECT * FROM Win32_ComputerSystem' -Property @{AutomaticManagedPagefile=$false} -ErrorAction SilentlyContinue; $pf = Get-CimInstance Win32_PageFileSetting -ErrorAction SilentlyContinue; if ($pf) { $pf | Set-CimInstance -Property @{InitialSize=16384;MaximumSize=32768} -ErrorAction SilentlyContinue } } catch {}"
           cd %TBUILD%\%REPO_NAME%\Telegram
           call configure.bat x64 ^
             -D TDESKTOP_API_ID=2040 ^
