@@ -106,6 +106,7 @@ jobs:
       - name: Prepare Windows libraries (Release)
         run: |
           set CARGO_INCREMENTAL=0
+          set SKIP_DUMPSYMS=1
           call %TBUILD%\%REPO_NAME%\Telegram\build\prepare\win.bat silent
 
       - name: Prune unused library files
